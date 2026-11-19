@@ -4,6 +4,32 @@
 
 **[Скачать последнюю версию](https://github.com/ntappw/afkit/releases/latest)**
 
+<table>
+  <tr>
+    <th>Хронограф</th>
+    <th>Прибор</th>
+    <th>Рекордер</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/chrono-dark-clicker.png" width="260" alt="Кликер в теме «Хронограф», тёмный вариант"></td>
+    <td><img src="docs/screenshots/desk-dark-clicker.png" width="260" alt="Кликер в теме «Прибор», тёмный вариант"></td>
+    <td><img src="docs/screenshots/field-light-clicker.png" width="260" alt="Кликер в теме «Рекордер», светлый вариант"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/chrono-light-power.png" width="260" alt="Заведённый таймер выключения в теме «Хронограф», светлый вариант"></td>
+    <td><img src="docs/screenshots/desk-light-power.png" width="260" alt="Заведённый таймер выключения в теме «Прибор», светлый вариант"></td>
+    <td><img src="docs/screenshots/field-dark-power.png" width="260" alt="Заведённый таймер выключения в теме «Рекордер», тёмный вариант"></td>
+  </tr>
+</table>
+
+<p>
+  <img src="docs/screenshots/chrono-dark-processes.png" width="260" alt="Вкладка «Процессы»">
+  &nbsp;
+  <img src="docs/screenshots/chrono-dark-mini.png" width="300" alt="Мини-режим с работающим кликером">
+</p>
+
+<sub>Слева — вкладка «Процессы», справа — мини-режим. Скриншоты сняты в режиме просмотра интерфейса в браузере, поэтому список процессов в нём демонстрационный.</sub>
+
 ## Возможности
 
 ### Кликер
