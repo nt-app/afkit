@@ -4,3 +4,4 @@ export * from './commands';
 export * from './errors';
 export * from './events';
 export * from './types';
+export { IN_TAURI } from './transport';

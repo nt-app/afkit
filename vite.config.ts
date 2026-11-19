@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -20,5 +21,9 @@ export default defineConfig({
     // WebView2 is evergreen Chromium on Windows 10/11.
     target: 'es2022',
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+  },
+  test: {
+    include: ['src/**/*.test.ts'],
+    environment: 'node',
   },
 });

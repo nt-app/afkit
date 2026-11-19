@@ -1,9 +1,10 @@
 // Typed wrappers for every backend command. UI code calls these, never `invoke` directly.
 // Every wrapper rejects with an `IpcError`.
 
-import { invoke, type InvokeArgs } from '@tauri-apps/api/core';
+import type { InvokeArgs } from '@tauri-apps/api/core';
 
 import { toIpcError } from './errors';
+import { invokeCommand } from './transport';
 import type {
   AppInfo,
   ClickerConfig,
@@ -29,7 +30,7 @@ import type {
 
 async function call<T>(command: string, args?: InvokeArgs): Promise<T> {
   try {
-    return await invoke<T>(command, args);
+    return await invokeCommand<T>(command, args);
   } catch (error) {
     throw toIpcError(error);
   }

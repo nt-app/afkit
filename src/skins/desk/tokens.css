@@ -1,0 +1,59 @@
+/* «Прибор» — tokens from design/variant-a-desk.html: warm paper / graphite, recessed («sunk») displays and
+   fields, concave keys lit from below. Shared names first; the theme's own materials are prefixed --dk-. */
+
+:root[data-skin="desk"] {
+  color-scheme: light;
+  --page: #DCD8D0; --bg: #ECE9E2; --surface: #F6F4EF; --raised: #FFFFFF; --raised-hover: #FFFFFF;
+  --track: #E2DED5; --dial: #E2DED5;
+  --ink: #191917; --ink-2: #5E5B55; --ink-3: #8F8B83;
+  --line: #D8D4CB; --line-2: #CDC8BD; --key-edge: #CDC8BD;
+  --accent: #FF5A1F; --accent-ink: #1A0D06; --accent-edge: rgba(122, 38, 0, .42); --accent-hi: rgba(255, 226, 210, .65); --accent-mark: #D4471A;
+  --hold: rgba(74, 62, 44, .2); --hold-ink: rgba(25, 25, 23, .10); --hover: rgba(25, 25, 23, .05);
+  --key-hi: rgba(255, 255, 255, .95); --key-lo: rgba(74, 62, 44, .24);
+  --ink-hi: rgba(255, 255, 255, .1); --ink-edge: #191917;
+  --shadow-win: 0 0 0 1px rgba(25, 25, 23, .13), 0 2px 4px rgba(56, 44, 26, .06), 0 18px 44px -10px rgba(56, 44, 26, .3);
+  --shadow-pop: 0 0 0 1px rgba(25, 25, 23, .08), 0 12px 28px -10px rgba(56, 44, 26, .34);
+  --r-key: 6px; --r-panel: 10px;
+
+  /* materials */
+  --dk-sunk: #E2DED5;          /* recessed: fields, displays, pressed keys */
+  --dk-edge: #CDC8BD;          /* key and well outlines */
+  --dk-key-top: #EBE7E0;       /* concave dish, shaded upper part */
+  --dk-key-bot: #FFFFFF;       /* concave dish, lit lower part */
+  --dk-press: rgba(74, 62, 44, .2);
+  --dk-accent-top: #EB4F14; --dk-accent-bot: #FF7038;
+  --dk-ink-key-top: #191917; --dk-ink-key-bot: #38362F;
+  --dk-knob-top: #EBE7E0; --dk-knob-bot: #FFFFFF; --dk-knob-edge: #7A766F;
+  --dk-led-off: #CCC7BC; --dk-led-spec: #FFDCCB;
+  --dk-grille: #BDB8AC;
+  --dk-focus: #191917;
+  --dk-shadow-sheet: 0 -1px 0 var(--line), 0 -12px 28px -14px rgba(56, 44, 26, .34);
+  --dk-spring: linear(0, .079 5%, .249 10%, .439 15%, .613 20%, .754 25%, .859 30%, .931 35%, .977 40%, 1.003 45%, 1.015 50%, 1.019 55%, 1.012 70%, 1.003 85%, 1);
+}
+
+:root[data-skin="desk"][data-theme="dark"] {
+  color-scheme: dark;
+  --page: #1F1F1D; --bg: #121211; --surface: #1A1A18; --raised: #232321; --raised-hover: #232321;
+  --track: #0B0B0A; --dial: #0B0B0A;
+  --ink: #ECE8DF; --ink-2: #A29E95; --ink-3: #6E6B65;
+  --line: #2D2C29; --line-2: #363531; --key-edge: #363531;
+  --accent: #FF6A2B; --accent-ink: #1A0D06; --accent-edge: rgba(0, 0, 0, .55); --accent-hi: rgba(255, 214, 190, .45); --accent-mark: #FF6A2B;
+  --hold: rgba(0, 0, 0, .5); --hold-ink: rgba(236, 232, 223, .10); --hover: rgba(236, 232, 223, .06);
+  --key-hi: rgba(255, 255, 255, .08); --key-lo: rgba(0, 0, 0, .7);
+  --ink-hi: rgba(255, 255, 255, .1); --ink-edge: #CFCBC2;
+  --shadow-win: 0 0 0 1px rgba(255, 255, 255, .1), 0 2px 4px rgba(0, 0, 0, .35), 0 18px 44px -10px rgba(0, 0, 0, .75);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, .08), 0 12px 28px -10px rgba(0, 0, 0, .8);
+
+  --dk-sunk: #0B0B0A;
+  --dk-edge: #363531;
+  --dk-key-top: #1B1B19;
+  --dk-key-bot: #2A2A27;
+  --dk-press: rgba(0, 0, 0, .65);
+  --dk-accent-top: #EE5A1C; --dk-accent-bot: #FF7C44;
+  --dk-ink-key-top: #CFCBC2; --dk-ink-key-bot: #ECE8DF;
+  --dk-knob-top: #66635D; --dk-knob-bot: #78756E; --dk-knob-edge: #84807A;
+  --dk-led-off: #363531; --dk-led-spec: #FFD4BF;
+  --dk-grille: #3A3935;
+  --dk-focus: #ECE8DF;
+  --dk-shadow-sheet: 0 -1px 0 var(--line), 0 -12px 28px -14px rgba(0, 0, 0, .8);
+}

@@ -1,0 +1,37 @@
+/* Reset, typography and motion rules shared by every theme. */
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; height: 100%; }
+body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: var(--bg); color: var(--ink);
+  font: 400 13px/20px var(--sans); font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  user-select: none; -webkit-user-select: none;
+}
+#root { height: 100%; }
+button, input { font: inherit; color: inherit; margin: 0; }
+button { padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: default; }
+input { user-select: text; -webkit-user-select: text; }
+p { margin: 0; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mono { font-family: var(--mono); letter-spacing: 0; }
+.ic { --s: 16; width: calc(var(--s) * 1px); height: calc(var(--s) * 1px); flex: none; fill: none; stroke: currentColor; stroke-width: calc(36 / var(--s)); stroke-linecap: round; stroke-linejoin: round; }
+.ic--20 { --s: 20; }
+.ic--12 { --s: 12; }
+.scroll { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; scrollbar-gutter: stable; }
+.hint { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.is-off { opacity: .45; pointer-events: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* theme switch: circular reveal (View Transitions); theme («оформление») switch: 180 ms crossfade */
+html.vt-reveal::view-transition-old(root), html.vt-reveal::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html.vt-skin::view-transition-old(root), html.vt-skin::view-transition-new(root) { animation-duration: 180ms; animation-timing-function: var(--e); }
+html.is-theming *, html.is-theming *::before, html.is-theming *::after { transition: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-property: opacity, color, background-color, border-color, stroke, fill, visibility !important; scroll-behavior: auto !important; }
+  .led.is-blink { animation: none; background: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+}

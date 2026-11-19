@@ -1,7 +1,7 @@
 // Typed listeners for every backend event. Each helper returns an `Unsubscribe` function right away
 // (handy as a React effect cleanup); `ready` resolves once the listener is registered.
 
-import { listen } from '@tauri-apps/api/event';
+import { listenEvent } from './transport';
 
 import type {
   ClickerStatus,
@@ -52,9 +52,9 @@ export type Unsubscribe = (() => void) & { readonly ready: Promise<void> };
 export function subscribe<E extends EventName>(event: E, handler: (payload: EventPayloads[E]) => void): Unsubscribe {
   let active = true;
   let unlisten: (() => void) | undefined;
-  const ready = listen<EventPayloads[E]>(event, (message) => {
+  const ready = listenEvent<EventPayloads[E]>(event, (payload) => {
     if (active) {
-      handler(message.payload);
+      handler(payload);
     }
   }).then(
     (stop) => {

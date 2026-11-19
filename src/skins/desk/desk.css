@@ -1,0 +1,166 @@
+/* «Прибор» signature components: the display deck, the round keys and the well, the switch, the clock dials, the
+   mini bar and the warning card. Every class is prefixed dk-. */
+
+.dk-legend { font: 500 11px/16px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.dk-legend.sec-head { display: flex; align-items: center; gap: 8px; }
+.dk-legend-aux { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.dk-glyph { flex: none; fill: currentColor; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- round keys: a concave dish; the accent one is the main key ---- */
+.dk-rkey {
+  --d: 40px;
+  position: relative; display: inline-grid; place-items: center; flex: none; width: var(--d); height: var(--d); border-radius: 50%; color: var(--ink-2);
+  background: radial-gradient(circle at 50% 82%, var(--dk-key-bot) 0 30%, transparent 70%), linear-gradient(var(--dk-key-top), var(--dk-key-bot));
+  box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 1px 0 var(--key-hi), 0 1px 0 var(--key-lo);
+  transition: transform var(--t1) var(--e), box-shadow var(--t1) var(--e), color var(--t1) var(--e);
+}
+.dk-rkey--sm { --d: 32px; }
+.dk-rkey:hover, .dk-primary:hover:not(:disabled) .dk-rkey { color: var(--ink); }
+.dk-rkey:active, .dk-primary:active:not(:disabled) .dk-rkey, .dk-rkey.is-latched, .is-latched .dk-rkey {
+  transform: translateY(1px); background: linear-gradient(var(--dk-sunk), var(--dk-key-top)); box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 2px 3px var(--dk-press);
+}
+.dk-rkey--accent, .dk-rkey--accent:hover, .dk-primary:hover .dk-rkey--accent {
+  color: var(--accent-ink);
+  background: radial-gradient(circle at 50% 84%, var(--dk-accent-bot) 0 26%, transparent 68%), linear-gradient(var(--dk-accent-top), var(--dk-accent-bot));
+  box-shadow: inset 0 0 0 1px var(--accent-edge), inset 0 1px 0 var(--accent-hi), 0 1px 0 var(--key-lo);
+}
+.dk-rkey--accent:active, .dk-primary:active:not(:disabled) .dk-rkey--accent, .dk-rkey--accent.is-latched, .is-latched .dk-rkey--accent, .dk-primary.is-down .dk-rkey--accent {
+  transform: translateY(2px);
+  background: radial-gradient(circle at 50% 80%, var(--dk-accent-bot) 0 22%, transparent 66%), linear-gradient(var(--dk-accent-top), var(--dk-accent-top));
+  box-shadow: inset 0 0 0 1px var(--accent-edge), inset 0 2px 4px var(--dk-press);
+}
+
+/* ---- the main key: label and hotkey beside a round key in a 56 px well ---- */
+.dk-primary { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; }
+.dk-primary .hold-fill { visibility: hidden; }
+.dk-primary:focus-visible { outline: none; }
+.dk-primary:focus-visible .dk-well { outline: 2px solid var(--dk-focus); outline-offset: 2px; }
+.dk-primary-label { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 40px; }
+.dk-primary-text { font-size: 13px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.dk-primary-hint { font-size: 11px; line-height: 14px; color: var(--ink-2); white-space: nowrap; }
+.dk-primary:disabled .dk-primary-text { color: var(--ink-2); }
+.dk-primary:disabled .dk-rkey { color: var(--ink-3); }
+.dk-well {
+  position: relative; display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: 50%;
+  background: var(--dk-sunk); box-shadow: inset 0 1px 2px var(--dk-press), 0 1px 0 var(--key-hi); transition: box-shadow var(--t2) var(--e);
+}
+/* latched: the bezel of the well lights up — accent on something that is working */
+.dk-primary.is-latched .dk-well { box-shadow: inset 0 0 0 2px var(--accent), inset 0 1px 2px var(--dk-press), 0 1px 0 var(--key-hi); }
+.dk-well > .dk-rkey { --d: 48px; }
+.dk-well .dk-glyph, .dk-well .ic { width: 18px; height: 18px; }
+/* hold-to-confirm: an ink line runs round the well */
+.dk-well-ring { position: absolute; inset: 0; width: 56px; height: 56px; transform: rotate(-90deg); pointer-events: none; }
+.dk-well-ring circle { fill: none; stroke: var(--ink); stroke-width: 3; stroke-dasharray: 0 100; transition: stroke-dasharray var(--t1) var(--e), opacity var(--t1) var(--e); }
+.dk-primary.is-down .dk-well-ring circle { stroke-dasharray: 100 0; transition: stroke-dasharray var(--dk-hold-ms, 600ms) linear; }
+.actp .dk-primary { width: 100%; margin-top: 12px; }
+
+/* ---- switch ---- */
+.dk-toggle {
+  position: relative; width: 36px; height: 20px; flex: none; border-radius: 999px; background: var(--dk-sunk);
+  box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 1px 2px var(--dk-press), 0 1px 0 var(--key-hi);
+  transition: background-color var(--t2) var(--e), box-shadow var(--t2) var(--e), opacity var(--t1) var(--e);
+}
+.dk-toggle::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: linear-gradient(var(--dk-knob-top), var(--dk-knob-bot)); box-shadow: inset 0 0 0 1px var(--dk-knob-edge), inset 0 1px 0 var(--key-hi), 0 1px 1px var(--key-lo);
+  transition: transform 400ms var(--dk-spring, var(--e));
+}
+.dk-toggle[aria-checked="true"] { background: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), inset 0 1px 2px var(--dk-press), 0 1px 0 var(--key-hi); }
+.dk-toggle[aria-checked="true"]::after { transform: translateX(16px); }
+.dk-toggle:disabled { opacity: .45; }
+
+/* ---- deck: recessed display + main key ---- */
+.dk-deck { display: flex; align-items: center; gap: 12px; height: 84px; flex: none; padding: 11px 16px 12px; border-top: 1px solid var(--line); background: var(--bg); }
+.dk-display {
+  flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  padding: 0 12px; border-radius: 6px; background: var(--dk-sunk); box-shadow: inset 0 1px 2px var(--dk-press), 0 1px 0 var(--key-hi);
+}
+.dk-status { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; transition: color var(--t2) var(--e); }
+.dk-status-t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dk-status-aux { flex: 0 1000 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--ink-2); }
+.dk-status-aux:empty { display: none; }
+.dk-display-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.dk-display-text b { font-weight: 500; color: var(--ink); }
+.dk-display-text .mono { font-size: 11px; color: var(--ink); }
+.dk-readouts { display: grid; grid-template-columns: minmax(0, 1fr) 73px 64px; column-gap: 4px; }
+.dk-ro { display: flex; flex-direction: column; min-width: 0; }
+.dk-ro:last-child { align-items: flex-end; }
+.dk-ro b { overflow: hidden; text-overflow: ellipsis; font: 400 13px/16px var(--mono); white-space: nowrap; transition: color var(--t2) var(--e); }
+.dk-ro .dk-legend { line-height: 14px; white-space: nowrap; }
+/* idle: the display goes quiet — the last run stays legible, in ink-2 */
+.dk-display.is-idle .dk-status, .dk-display.is-idle .dk-ro b { color: var(--ink-2); }
+.dk-notice .notice-row { margin: 0 16px 8px; }
+
+/* ---- power at rest: «Когда» with quick picks, then the deck pinned to the bottom of the pane ---- */
+.dk-when { padding-bottom: 12px; }
+.dk-when > .row:first-child { margin-top: 0; }
+.dk-bank-when { width: 112px; flex: none !important; }
+.dk-fill { flex: 1 1 auto; width: auto; min-width: 0; }
+.dk-reveal { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--t3) var(--e); }
+.dk-reveal.is-open { grid-template-rows: 1fr; }
+.dk-reveal-in { min-height: 0; overflow: hidden; }
+.dk-reveal-in > .row { margin-top: 8px; }
+.dk-chips { display: flex; gap: 8px; min-width: 0; }
+.dk-chip { flex: 1 1 0; height: 28px; min-width: 0; padding: 0 8px; }
+.dk-deck--sticky { position: sticky; bottom: 0; z-index: 1; margin: auto calc(var(--sbw, 0px) - 16px) 0 -16px; }
+
+/* ---- power armed: the clock dial ---- */
+.dk-armed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dk-armed-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 0 16px 8px; }
+.dk-dial { position: relative; width: 280px; height: 280px; flex: none; }
+.dk-dial > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dk-tick { stroke: var(--ink-3); stroke-width: 1; stroke-linecap: round; transition: opacity var(--t3) var(--e); }
+.dk-tick--major { stroke: var(--ink-2); stroke-width: 1.5; }
+.dk-tick.is-past { opacity: .28; }
+.dk-dial-track { fill: none; stroke: var(--line); stroke-width: 1; }
+.dk-dial-arc { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; transition: opacity var(--t2) var(--e); }
+.dk-dial-hand { stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; }
+.dk-dial-hub { fill: var(--accent); }
+.dk-face {
+  position: absolute; left: 30px; top: 30px; width: 220px; height: 220px; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: var(--dk-sunk); box-shadow: inset 0 2px 4px var(--dk-press), 0 1px 0 var(--key-hi);
+}
+.dk-face-state { display: flex; align-items: center; gap: 8px; }
+.dk-roll { font: 500 40px/48px var(--mono); letter-spacing: 0; color: var(--ink); transition: color var(--t2) var(--e); }
+.dk-roll .dg { width: .7em; height: 48px; justify-items: center; }
+.dk-roll .dg--sep { width: .36em; margin: 0; }
+.dk-armed.is-paused .dk-roll { color: var(--ink-2); }   /* pause is a steady state; only the LED blinks */
+.dk-face-caption { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.dk-spec { text-align: center; }
+.dk-spec b { font-weight: 500; color: var(--ink); }
+.dk-deck--keys { justify-content: space-between; gap: 8px; }
+.dk-deck--keys .key { flex: 1 1 0; min-width: 0; }
+
+/* ---- mini bar 300×52: a pocket-radio strip ---- */
+.dk-mini { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0 8px 0 12px; background: var(--bg); transition: opacity var(--t3) var(--e); }
+.dk-mini.is-dim:not(:hover):not(:focus-within) { opacity: .6; }
+.dk-grille { width: 20px; height: 28px; flex: none; background: radial-gradient(circle, var(--dk-grille) 0 1px, transparent 1.4px) 0 0 / 4px 4px; cursor: grab; }
+.dk-mini-read { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* captions can be file names, which keep their own case */
+.dk-mini-legend { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 14px; text-transform: none; letter-spacing: .02em; }
+.dk-mini-value { display: flex; align-items: baseline; gap: 4px; overflow: hidden; white-space: nowrap; line-height: 20px; }
+.dk-mini-value .mono { font-size: 15px; }
+.dk-mini-value.is-quiet { color: var(--ink-2); }
+.dk-mini-unit { font-size: 12px; color: var(--ink-2); }
+.dk-mini-exp { margin-left: -2px; }
+
+/* ---- 30 s warning card ---- */
+.dk-warn { display: flex; flex-direction: column; justify-content: center; gap: 12px; width: 100%; height: 100%; padding: 16px; background: var(--bg); }
+.dk-warn-top { display: flex; align-items: center; gap: 16px; }
+.dk-warn-dial { width: 64px; height: 64px; flex: none; overflow: visible; }
+.dk-warn-body { display: flex; flex-direction: column; min-width: 0; }
+.dk-warn-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 16px; font-weight: 600; }
+.dk-warn-time { margin-top: 4px; font-weight: 500; }
+.dk-warn-keys { display: flex; gap: 8px; }
+.dk-warn-keys .key { flex: 2 1 0; min-width: 0; }
+.dk-warn-keys .dk-key-ink { flex: 3 1 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-rkey, .dk-primary .dk-rkey, .dk-toggle::after { transform: none !important; }
+  .dk-toggle[aria-checked="true"]::after { transform: translateX(16px) !important; }
+  .dk-reveal { transition: none; }
+  /* the hold ring fades in over the hold instead of running round */
+  .dk-well-ring circle { stroke-dasharray: 100 0; opacity: 0; }
+  .dk-primary.is-down .dk-well-ring circle { opacity: 1; transition: opacity var(--dk-hold-ms, 600ms) linear; }
+}

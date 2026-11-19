@@ -1,0 +1,47 @@
+/* «Рекордер» — tokens from design/variant-b-field.html. Neutral greys instead of the warm «бумага» / «графит»
+   (a deliberate trait of this mockup), one orange. --fd-* are the mockup tokens with no shared counterpart. */
+
+:root[data-skin="field"] {
+  color-scheme: light;
+  --page: #D5D4CF; --bg: #EBEAE6; --surface: #F4F3F0; --raised: #FFFFFF; --raised-hover: #F7F7F5;
+  --track: #E0DFDA; --dial: #F4F3F0;
+  --ink: #191917; --ink-2: #5B5A55; --ink-3: #8F8D86;
+  --line: #D6D4CE; --line-2: #C5C3BC; --key-edge: #A8A69F;
+  --accent: #FF5A1F; --accent-ink: #1A0D06; --accent-edge: #DD4A13; --accent-hi: rgba(255, 255, 255, .28); --accent-mark: #DD4A13;
+  --hold: rgba(26, 13, 6, .18); --hold-ink: rgba(25, 25, 23, .10); --hover: #E0DFDA;
+  --key-hi: #FFFFFF; --key-lo: rgba(25, 25, 23, .10);
+  --ink-hi: rgba(255, 255, 255, .14); --ink-edge: #1E1E1C;
+  --shadow-win: 0 0 0 1px rgba(0, 0, 0, .09), 0 2px 6px rgba(0, 0, 0, .06), 0 18px 44px rgba(0, 0, 0, .16);
+  --shadow-pop: 0 10px 28px rgba(0, 0, 0, .14), 0 1px 3px rgba(0, 0, 0, .08);
+  --r-key: 6px; --r-panel: 10px;
+
+  --fd-edge-strong: #84827C;   /* boundary of controls without a label inside (switches): ≥ 3:1 */
+  --fd-ink-dim: #7A7873;       /* dimmed large digits: ≥ 3:1 on --bg */
+  --fd-led-off: #CFCDC6;
+  --fd-thumb: #FFFFFF;
+  --fd-ink-hover: #30302D;
+  --fd-accent-hover: #FF6A33;
+  --fd-sheet-shadow: 0 -1px 0 #C5C3BC, 0 -10px 28px rgba(0, 0, 0, .10);
+}
+
+:root[data-skin="field"][data-theme="dark"] {
+  color-scheme: dark;
+  --page: #252524; --bg: #131312; --surface: #1A1A19; --raised: #242423; --raised-hover: #2A2A28;
+  --track: #0B0B0A; --dial: #1A1A19;
+  --ink: #ECEAE3; --ink-2: #A4A199; --ink-3: #6E6C66;
+  --line: #2B2A28; --line-2: #3A3936; --key-edge: #040404;
+  --accent: #FF6A2B; --accent-ink: #1A0D06; --accent-edge: #D6531A; --accent-hi: rgba(255, 255, 255, .22); --accent-mark: #FF6A2B;
+  --hold: rgba(26, 13, 6, .2); --hold-ink: rgba(236, 234, 227, .10); --hover: #0B0B0A;
+  --key-hi: rgba(255, 255, 255, .06); --key-lo: rgba(0, 0, 0, .55);
+  --ink-hi: rgba(255, 255, 255, .6); --ink-edge: #ECEAE3;
+  --shadow-win: 0 0 0 1px rgba(255, 255, 255, .09), 0 2px 6px rgba(0, 0, 0, .45), 0 20px 50px rgba(0, 0, 0, .6);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .04);
+
+  --fd-edge-strong: #6E6C66;
+  --fd-ink-dim: #6E6C66;
+  --fd-led-off: #3A3936;
+  --fd-thumb: #3A3936;
+  --fd-ink-hover: #FFFFFF;
+  --fd-accent-hover: #FF7A40;
+  --fd-sheet-shadow: 0 -1px 0 #3A3936, 0 -12px 32px rgba(0, 0, 0, .5);
+}

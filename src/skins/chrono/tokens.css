@@ -1,0 +1,30 @@
+/* «Хронограф» — tokens from design/variant-c-chrono.html. */
+
+:root[data-skin="chrono"] {
+  color-scheme: light;
+  --page: #DEDBD4; --bg: #ECE9E2; --surface: #F6F4EF; --raised: #FFFFFF; --raised-hover: #FAF9F6;
+  --track: #E3DFD7; --dial: #FDFCF9;
+  --ink: #191917; --ink-2: #5E5B55; --ink-3: #8F8B83;
+  --line: #D8D4CB; --line-2: #C4BFB5; --key-edge: #C6C1B7;
+  --accent: #FF5A1F; --accent-ink: #1A0D06; --accent-edge: #D4471A; --accent-hi: rgba(255, 255, 255, .3); --accent-mark: #D4471A;
+  --hold: rgba(26, 13, 6, .16); --hold-ink: rgba(25, 25, 23, .10); --hover: rgba(25, 25, 23, .05);
+  --key-hi: rgba(255, 255, 255, .9); --key-lo: rgba(25, 25, 23, .08);
+  --ink-hi: rgba(255, 255, 255, .16); --ink-edge: #000000;
+  --shadow-win: 0 0 0 1px rgba(25, 25, 23, .10), 0 2px 6px rgba(25, 25, 23, .05), 0 18px 44px rgba(25, 25, 23, .16);
+  --shadow-pop: 0 0 0 1px rgba(25, 25, 23, .06), 0 12px 32px rgba(25, 25, 23, .14);
+  --r-key: 6px; --r-panel: 10px;
+}
+
+:root[data-skin="chrono"][data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0A0A09; --bg: #121211; --surface: #1A1A18; --raised: #232321; --raised-hover: #282826;
+  --track: #0D0D0C; --dial: #161615;
+  --ink: #ECE8DF; --ink-2: #A29E95; --ink-3: #6E6B65;
+  --line: #2D2C29; --line-2: #3B3A36; --key-edge: #080808;
+  --accent: #FF6A2B; --accent-ink: #1A0D06; --accent-edge: #C9501F; --accent-hi: rgba(255, 255, 255, .22); --accent-mark: #FF6A2B;
+  --hold: rgba(26, 13, 6, .2); --hold-ink: rgba(236, 232, 223, .10); --hover: rgba(236, 232, 223, .06);
+  --key-hi: rgba(255, 255, 255, .05); --key-lo: rgba(0, 0, 0, .4);
+  --ink-hi: rgba(255, 255, 255, .6); --ink-edge: #8E8A82;
+  --shadow-win: 0 0 0 1px rgba(255, 255, 255, .08), 0 18px 44px rgba(0, 0, 0, .6);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, .06), 0 12px 32px rgba(0, 0, 0, .55);
+}

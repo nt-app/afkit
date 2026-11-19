@@ -1,0 +1,140 @@
+/* «Прибор»: the shared controls (keys, banks, fields, keypad, lamps, title bar, settings) in the desk materials.
+   Everything here is scoped by [data-skin="desk"]; the theme's own components are in desk.css. */
+
+/* ---- title bar: round icon keys; a pressed one sits in a recess ---- */
+[data-skin="desk"] .wordmark { font-size: 15px; letter-spacing: -.01em; }
+[data-skin="desk"] .tb { border-radius: 50%; transition: background-color var(--t1) var(--e), color var(--t1) var(--e), box-shadow var(--t1) var(--e); }
+[data-skin="desk"] .tb[aria-pressed="true"] { background: var(--dk-sunk); color: var(--ink); box-shadow: inset 0 1px 2px var(--dk-press), 0 1px 0 var(--key-hi); }
+[data-skin="desk"] :focus-visible { outline-color: var(--dk-focus); }
+
+/* ---- flat keys: a concave cap, lit from below; pressed ones sink ---- */
+[data-skin="desk"] .key {
+  height: 32px; border: 0; border-radius: 6px;
+  background: linear-gradient(var(--dk-key-top), var(--dk-key-bot));
+  box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 1px 0 var(--key-hi), 0 1px 0 var(--key-lo);
+}
+[data-skin="desk"] .key--mid { height: 40px; }
+[data-skin="desk"] .key:hover { background: linear-gradient(var(--dk-key-top), var(--dk-key-bot)); }
+[data-skin="desk"] .key .ic { color: var(--ink-2); margin-left: -2px; }
+[data-skin="desk"] .key:active:not(:disabled), [data-skin="desk"] .key.is-down, [data-skin="desk"] .key[aria-pressed="true"], [data-skin="desk"] .key.is-latched {
+  transform: translateY(1px); background: var(--dk-sunk); box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 2px 3px var(--dk-press);
+}
+[data-skin="desk"] .key[aria-pressed="true"] { font-weight: 600; }
+[data-skin="desk"] .key[aria-pressed="true"] .ic { color: var(--ink); }
+[data-skin="desk"] .key--ghost { height: 28px; background: none; box-shadow: none; }
+[data-skin="desk"] .key--ghost:hover { background: var(--hover); }
+[data-skin="desk"] .key--ink, [data-skin="desk"] .dk-key-ink {
+  color: var(--bg); background: linear-gradient(var(--dk-ink-key-top), var(--dk-ink-key-bot));
+  box-shadow: inset 0 0 0 1px var(--dk-ink-key-top), inset 0 -1px 0 rgba(255, 255, 255, .1), 0 1px 0 var(--key-lo);
+}
+[data-skin="desk"] .key--ink:hover, [data-skin="desk"] .dk-key-ink:hover { background: linear-gradient(var(--dk-ink-key-top), var(--dk-ink-key-bot)); }
+[data-skin="desk"] :is(.key--ink, .dk-key-ink) .ic { color: inherit; }
+[data-skin="desk"] :is(.key--ink, .dk-key-ink):active:not(:disabled) { background: var(--dk-ink-key-top); box-shadow: inset 0 0 0 1px var(--dk-ink-key-top), inset 0 2px 3px rgba(0, 0, 0, .35); }
+[data-skin="desk"] .key--accent, [data-skin="desk"] .key--accent:hover {
+  color: var(--accent-ink); background: linear-gradient(var(--dk-accent-top), var(--dk-accent-bot));
+  box-shadow: inset 0 0 0 1px var(--accent-edge), inset 0 1px 0 var(--accent-hi), 0 1px 0 var(--key-lo);
+}
+[data-skin="desk"] .key--accent .ic { color: inherit; }
+[data-skin="desk"] .key--accent:active:not(:disabled), [data-skin="desk"] .key--accent.is-latched {
+  background: linear-gradient(var(--dk-accent-top), var(--dk-accent-top)); box-shadow: inset 0 0 0 1px var(--accent-edge), inset 0 2px 4px var(--dk-press);
+}
+[data-skin="desk"] .hold-key .hold-fill { background: var(--hold-ink); }
+[data-skin="desk"] kbd {
+  height: 20px; min-width: 24px; padding: 0 4px; border: 0; border-radius: 6px;
+  font: 500 11px/1 var(--mono); color: var(--ink-2);
+  background: linear-gradient(var(--dk-key-top), var(--dk-key-bot)); box-shadow: inset 0 0 0 1px var(--dk-edge), 0 1px 0 var(--key-lo);
+}
+
+/* ---- banks: segmented switches; the chosen key stays pressed in ---- */
+[data-skin="desk"] .seg {
+  position: relative; isolation: isolate; height: 32px; border: 0; border-radius: 6px;
+  background: linear-gradient(var(--dk-key-top), var(--dk-key-bot)); box-shadow: inset 0 1px 0 var(--key-hi), 0 1px 0 var(--key-lo);
+}
+[data-skin="desk"] .seg::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--dk-edge); pointer-events: none; }
+[data-skin="desk"] .seg > button { position: relative; flex: 1 0 auto; padding: 0 8px; }
+/* a bank that fills its row splits it evenly, so the bolder chosen key never shifts the others */
+[data-skin="desk"] :is(.row .ctl, .dk-when .ctl) > .seg > button { flex: 1 1 0; min-width: 0; }
+/* settings banks carry longer words in a narrower column: they size to their labels */
+[data-skin="desk"] .set-body .row .ctl > .seg > button { flex: 1 1 auto; padding: 0 6px; }
+[data-skin="desk"] .seg > button + button { box-shadow: none; }
+[data-skin="desk"] .seg > button + button::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: var(--dk-edge); transition: opacity var(--t1) var(--e); }
+[data-skin="desk"] .seg > button:focus-visible { outline-offset: -3px; border-radius: 4px; }
+[data-skin="desk"] .seg > button[aria-checked="true"], [data-skin="desk"] .seg > button[aria-selected="true"] {
+  padding-top: 2px; background: var(--dk-sunk); color: var(--ink); font-weight: 600; box-shadow: inset 0 2px 3px var(--dk-press);
+}
+[data-skin="desk"] .seg > :is([aria-checked="true"], [aria-selected="true"])::before,
+[data-skin="desk"] .seg > :is([aria-checked="true"], [aria-selected="true"]) + button::before { opacity: 0; }
+[data-skin="desk"] .row .ctl > .seg:not(.seg--unit) { flex: 1 1 auto; }
+[data-skin="desk"] .seg--unit { width: 60px; flex: none; }
+[data-skin="desk"] .ctl > .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-skin="desk"] .seg--unit > button { padding: 0 6px; }
+/* navigation is the only pill bank */
+[data-skin="desk"] .tabs { height: 36px; margin-bottom: 8px; border-radius: 999px; }
+[data-skin="desk"] .tabs > button { padding: 0 12px; font-size: 13px; }
+[data-skin="desk"] .tabs > button:focus-visible { border-radius: 999px; }
+
+/* ---- fields: recessed, like the display ---- */
+[data-skin="desk"] .field {
+  height: 32px; border: 0; border-radius: 6px; background: var(--dk-sunk);
+  box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 1px 2px var(--dk-press), 0 1px 0 var(--key-hi);
+  transition: box-shadow var(--t1) var(--e), opacity var(--t1) var(--e);
+}
+[data-skin="desk"] .field:focus-within { box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 1px 2px var(--dk-press), 0 0 0 2px var(--dk-focus); }
+[data-skin="desk"] .tf-part:hover { background: var(--hover); }
+[data-skin="desk"] .tf-part:focus-visible, [data-skin="desk"] .tf-part:focus { background: var(--dk-key-bot); box-shadow: inset 0 -2px 0 var(--ink); }
+
+/* ---- form rows: a label is a label, as quiet as the label column ---- */
+[data-skin="desk"] .row { min-height: 32px; }
+[data-skin="desk"] .row-k { color: var(--ink-2); }
+[data-skin="desk"] .row.is-off .row-k { color: var(--ink-3); }
+[data-skin="desk"] .more-btn > span:not(.hint) { font: 500 11px/16px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+[data-skin="desk"] .more-btn:hover > span:not(.hint) { color: var(--ink); }
+[data-skin="desk"] .plate-k { color: var(--ink-2); }
+
+/* ---- power: the action keypad, round concave keys; the chosen one stays down ---- */
+[data-skin="desk"] .acts { row-gap: 8px; column-gap: 0; }
+[data-skin="desk"] .act { position: relative; height: auto; padding: 0 0 2px; gap: 4px; border: 0; border-radius: 0; background: none; box-shadow: none; font-weight: 400; color: var(--ink-2); }
+[data-skin="desk"] .act::before {
+  content: ""; position: absolute; top: 0; left: 50%; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 82%, var(--dk-key-bot) 0 30%, transparent 70%), linear-gradient(var(--dk-key-top), var(--dk-key-bot));
+  box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 1px 0 var(--key-hi), 0 1px 0 var(--key-lo);
+  transition: transform var(--t1) var(--e), box-shadow var(--t1) var(--e);
+}
+[data-skin="desk"] .act > .ic { position: relative; margin: 10px 0; transition: transform var(--t1) var(--e); }
+[data-skin="desk"] .act:hover:not(:disabled) { color: var(--ink); }
+[data-skin="desk"] .act[aria-checked="true"] { background: none; box-shadow: none; color: var(--ink); font-weight: 600; }
+[data-skin="desk"] .act[aria-checked="true"]::before, [data-skin="desk"] .act:active:not(:disabled)::before {
+  transform: translateY(1px); background: linear-gradient(var(--dk-sunk), var(--dk-key-top)); box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 2px 3px var(--dk-press);
+}
+[data-skin="desk"] .act[aria-checked="true"] > .ic, [data-skin="desk"] .act:active:not(:disabled) > .ic { transform: translateY(1px); }
+[data-skin="desk"] .act:focus-visible { outline: none; }
+[data-skin="desk"] .act:focus-visible::before { outline: 2px solid var(--dk-focus); outline-offset: 2px; }
+[data-skin="desk"] .chip { height: 28px; border: 0; border-radius: 6px; background: linear-gradient(var(--dk-key-top), var(--dk-key-bot)); box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 1px 0 var(--key-hi), 0 1px 0 var(--key-lo); }
+[data-skin="desk"] .chip[aria-pressed="true"] { background: var(--dk-sunk); box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 2px 3px var(--dk-press); }
+
+/* ---- lamps: a lens with a highlight when lit ---- */
+[data-skin="desk"] .led { background: var(--dk-led-off); box-shadow: inset 0 1px 1px var(--dk-press), 0 0 0 1px var(--dk-edge); }
+[data-skin="desk"] .led.is-on { background: radial-gradient(circle at 34% 30%, var(--dk-led-spec) 0 14%, var(--accent) 52%); box-shadow: 0 0 0 1px var(--dk-edge); }
+
+/* ---- processes: the chosen row sits in a recess ---- */
+[data-skin="desk"] .prow[aria-pressed="true"] { background: var(--dk-sunk); box-shadow: inset 0 1px 2px var(--dk-press), 0 1px 0 var(--key-hi); }
+[data-skin="desk"] .prow[aria-pressed="true"]::before { display: none; }
+[data-skin="desk"] .plate { box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--key-hi); }
+[data-skin="desk"] .plate-pick { background: var(--dk-sunk); box-shadow: inset 0 0 0 1px var(--dk-edge), inset 0 1px 2px var(--dk-press); }
+[data-skin="desk"] .actp { box-shadow: var(--dk-shadow-sheet); }
+
+/* ---- status strip: the hairline is an inset shadow ---- */
+[data-skin="desk"] .strip { height: 28px; border-top: 0; box-shadow: inset 0 1px 0 var(--line); }
+[data-skin="desk"] .strip .led { width: 6px; height: 6px; }
+
+/* ---- settings: drops from the title bar like a shutter ---- */
+[data-skin="desk"] .settings { transform: none; clip-path: inset(0 0 100% 0); transition: clip-path var(--t2) var(--e), opacity var(--t2) var(--e), visibility 0s linear var(--t2); }
+[data-skin="desk"] .settings.is-open { clip-path: inset(0); transition: clip-path var(--t3) var(--e), opacity var(--t2) var(--e), visibility 0s; }
+[data-skin="desk"] .hk-keys.is-rec { background: var(--dk-sunk); }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-skin="desk"] .settings, [data-skin="desk"] .settings.is-open { clip-path: none; }
+  [data-skin="desk"] :is(.key, .act::before, .act > .ic) { transform: none !important; }
+  [data-skin="desk"] .act[aria-checked="true"]::before, [data-skin="desk"] .act[aria-checked="true"] > .ic { transform: none; }
+  [data-skin="desk"] .led.is-blink { opacity: .5; }
+}
