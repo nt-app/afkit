@@ -9,6 +9,9 @@ target/
 *.tsbuildinfo
 coverage/
 
+# AI assistant local config
+.claude/
+
 # OS / editors
 .DS_Store
 Thumbs.db
