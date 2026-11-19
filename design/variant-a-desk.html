@@ -1,0 +1,1891 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AFKit — A · Настольный прибор</title>
+<script>document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   1. Tokens — spec §10 palette, tuned for the desk instrument
+   ===================================================================== */
+:root {
+  color-scheme: light;
+  --bg: #ECE9E2;
+  --surface: #F6F4EF;
+  --raised: #FFFFFF;
+  --ink: #191917;
+  --ink-2: #5E5B55;
+  --ink-3: #8F8B83;
+  --line: #D8D4CB;
+  --accent: #FF5A1F;
+  --accent-ink: #1A0D06;
+  /* materials */
+  --sunk: #E2DED5;                 /* recessed: fields, displays, pressed keys */
+  --edge: #CDC8BD;                 /* key and well outlines */
+  --key-top: #EBE7E0;              /* concave dish, shaded upper part */
+  --key-bot: var(--raised);        /* concave dish, lit lower part */
+  --key-hi: rgba(255, 255, 255, .95);
+  --key-lo: rgba(74, 62, 44, .24);
+  --press: rgba(74, 62, 44, .2);
+  --accent-top: #EB4F14;
+  --accent-bot: #FF7038;
+  --accent-edge: rgba(122, 38, 0, .42);
+  --accent-hi: rgba(255, 226, 210, .65);
+  --ink-key-top: #191917;          /* the dark key: «Отмена» on the warning card */
+  --ink-key-bot: #38362F;
+  --knob-top: #EBE7E0;             /* toggle knob; its ring keeps ≥ 3:1 on the off track */
+  --knob-bot: #FFFFFF;
+  --knob-edge: #7A766F;
+  --led-off: #CCC7BC;
+  --led-spec: #FFDCCB;
+  --hover: rgba(25, 25, 23, .05);
+  --grille: #BDB8AC;
+  --focus: #191917;
+  --mask: #000;
+  /* page frame */
+  --backdrop: #DCD8D0;
+  --win-edge: rgba(25, 25, 23, .13);
+  --shadow-win: 0 0 0 1px var(--win-edge), 0 2px 4px rgba(56, 44, 26, .06), 0 18px 44px -10px rgba(56, 44, 26, .3);
+  --shadow-sheet: 0 -1px 0 var(--line), 0 -12px 28px -14px rgba(56, 44, 26, .34);
+  /* motion */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --spring: linear(0, .079 5%, .249 10%, .439 15%, .613 20%, .754 25%, .859 30%, .931 35%, .977 40%, 1.003 45%, 1.015 50%, 1.019 55%, 1.012 70%, 1.003 85%, 1);
+  --t1: 120ms;
+  --t2: 180ms;
+  --t3: 240ms;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121211;
+  --surface: #1A1A18;
+  --raised: #232321;
+  --ink: #ECE8DF;
+  --ink-2: #A29E95;
+  --ink-3: #6E6B65;
+  --line: #2D2C29;
+  --accent: #FF6A2B;
+  --accent-ink: #1A0D06;
+  --sunk: #0B0B0A;
+  --edge: #363531;
+  --key-top: #1B1B19;
+  --key-bot: #2A2A27;
+  --key-hi: rgba(255, 255, 255, .08);
+  --key-lo: rgba(0, 0, 0, .7);
+  --press: rgba(0, 0, 0, .65);
+  --accent-top: #EE5A1C;
+  --accent-bot: #FF7C44;
+  --accent-edge: rgba(0, 0, 0, .55);
+  --accent-hi: rgba(255, 214, 190, .45);
+  --ink-key-top: #CFCBC2;
+  --ink-key-bot: #ECE8DF;
+  --knob-top: #66635D;
+  --knob-bot: #78756E;
+  --knob-edge: #84807A;
+  --led-off: #363531;
+  --led-spec: #FFD4BF;
+  --hover: rgba(236, 232, 223, .06);
+  --grille: #3A3935;
+  --focus: #ECE8DF;
+  --backdrop: #1F1F1D;
+  --win-edge: rgba(255, 255, 255, .1);
+  --shadow-win: 0 0 0 1px var(--win-edge), 0 2px 4px rgba(0, 0, 0, .35), 0 18px 44px -10px rgba(0, 0, 0, .75);
+  --shadow-sheet: 0 -1px 0 var(--line), 0 -12px 28px -14px rgba(0, 0, 0, .8);
+}
+
+/* =====================================================================
+   2. Base
+   ===================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; background: var(--backdrop); color: var(--ink);
+  font: 400 13px/20px "Onest", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+h1, h2, h3, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: default; }
+input { margin: 0; padding: 0; border: 0; background: none; outline: none; min-width: 0; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.num { font-family: "Martian Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.legend { font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.icon--20 { width: 20px; height: 20px; stroke-width: 1.5; }
+.glyph { width: 16px; height: 16px; flex: none; fill: currentColor; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.is-picking, .is-picking * { cursor: crosshair !important; }
+
+/* =====================================================================
+   3. Page frame
+   ===================================================================== */
+.page-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  max-width: 768px; margin: 0 auto; padding: 24px 16px 0;
+}
+.page-head h1 { font-size: 15px; line-height: 20px; font-weight: 600; }
+.page-head p { margin-top: 4px; max-width: 544px; color: var(--ink-2); text-wrap: pretty; }
+.page-head .bank { width: 168px; flex: none; }
+.exhibits { display: flex; justify-content: center; align-items: flex-start; gap: 56px; padding: 32px 16px 56px; }
+.exhibits__side { display: flex; flex-direction: column; gap: 40px; width: 300px; padding-top: 8px; }
+.exhibit { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.exhibit figcaption { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.exhibit figcaption .num { font-size: 11px; }
+.stage { position: relative; width: 380px; height: 620px; }
+
+/* =====================================================================
+   4. Window shell and mini morph
+   ===================================================================== */
+.win {
+  position: absolute; top: 0; left: 0; width: 380px; height: 620px; overflow: hidden;
+  border-radius: 8px; background: var(--bg); box-shadow: var(--shadow-win);
+  -webkit-user-select: none; user-select: none;    /* an instrument, not a page: a double-click never selects a label */
+  transition: width var(--t3) var(--ease) 80ms, height var(--t3) var(--ease) 80ms, opacity var(--t3) var(--ease);
+}
+.win__full {
+  position: absolute; top: 0; left: 0; width: 380px; height: 620px; display: flex; flex-direction: column;
+  transition: opacity var(--t1) var(--ease) 220ms, visibility 0s;
+}
+.win__mini { position: absolute; top: 0; left: 0; opacity: 0; visibility: hidden; transition: opacity var(--t1) var(--ease), visibility 0s linear var(--t1); }
+.win[data-mode="mini"] { width: 300px; height: 52px; }
+.win[data-mode="mini"] .win__full { opacity: 0; visibility: hidden; transition: opacity var(--t1) var(--ease), visibility 0s linear var(--t1); }
+.win[data-mode="mini"] .win__mini { opacity: 1; visibility: visible; transition: opacity var(--t2) var(--ease) 280ms, visibility 0s linear 280ms; }
+.win[data-mode="mini"].is-dim:not(:hover) { opacity: .6; }
+
+/* =====================================================================
+   5. Title bar
+   ===================================================================== */
+.titlebar { display: flex; align-items: center; height: 40px; flex: none; padding: 0 6px 0 16px; user-select: none; }
+.wordmark { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.01em; }
+.titlebar__tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.titlebar__sep { width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
+.ibtn {
+  display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; color: var(--ink-2);
+  transition: background-color var(--t1) var(--ease), color var(--t1) var(--ease), box-shadow var(--t1) var(--ease);
+}
+.ibtn:hover { background: var(--hover); color: var(--ink); }
+.ibtn[aria-pressed="true"] { background: var(--sunk); color: var(--ink); box-shadow: inset 0 1px 2px var(--press), 0 1px 0 var(--key-hi); }
+
+/* =====================================================================
+   6. Keys — round keys, pill keys, keycaps
+   ===================================================================== */
+.rkey {
+  --d: 40px;
+  position: relative; display: inline-grid; place-items: center; flex: none;
+  width: var(--d); height: var(--d); border-radius: 50%; color: var(--ink-2);
+  background: radial-gradient(circle at 50% 82%, var(--key-bot) 0 30%, transparent 70%), linear-gradient(var(--key-top), var(--key-bot));
+  box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 0 var(--key-hi), 0 1px 0 var(--key-lo);
+  transition: transform var(--t1) var(--ease), box-shadow var(--t1) var(--ease), color var(--t1) var(--ease);
+}
+.rkey:hover, button:hover > .rkey, button:hover .well .rkey { color: var(--ink); }
+.rkey:active, button:active > .rkey, .is-latched .rkey, .rkey.is-latched {
+  transform: translateY(1px);
+  background: linear-gradient(var(--sunk), var(--key-top));
+  box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 3px var(--press);
+}
+.rkey--accent { color: var(--accent-ink); background: radial-gradient(circle at 50% 84%, var(--accent-bot) 0 26%, transparent 68%), linear-gradient(var(--accent-top), var(--accent-bot)); box-shadow: inset 0 0 0 1px var(--accent-edge), inset 0 1px 0 var(--accent-hi), 0 1px 0 var(--key-lo); }
+.rkey--accent:hover, button:hover > .rkey--accent, button:hover .well .rkey--accent { color: var(--accent-ink); }
+.rkey--accent:active, button:active .rkey--accent, .is-latched .rkey--accent, .rkey--accent.is-latched {
+  transform: translateY(2px);
+  background: radial-gradient(circle at 50% 80%, var(--accent-bot) 0 22%, transparent 66%), linear-gradient(var(--accent-top), var(--accent-top));
+  box-shadow: inset 0 0 0 1px var(--accent-edge), inset 0 2px 4px var(--press);
+}
+.rkey--sm { --d: 32px; }
+.rkey--xs { --d: 24px; }
+.rkey--xs .icon { width: 12px; height: 12px; stroke-width: 2.5; }
+.rkey:disabled, .rkey.is-disabled { color: var(--ink-3); cursor: default; }
+
+.pkey {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none;
+  height: 32px; padding: 0 12px; border-radius: 6px; font-size: 12px; font-weight: 500; color: var(--ink); white-space: nowrap;
+  background: linear-gradient(var(--key-top), var(--key-bot));
+  box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 0 var(--key-hi), 0 1px 0 var(--key-lo);
+  transition: transform var(--t1) var(--ease), box-shadow var(--t1) var(--ease), background-color var(--t1);
+}
+.pkey .icon { color: var(--ink-2); margin-left: -2px; }
+.pkey:active, .pkey[aria-pressed="true"], .pkey.is-holding { transform: translateY(1px); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 3px var(--press); }
+.pkey[aria-pressed="true"] { font-weight: 600; }
+.pkey--lg { height: 40px; font-size: 13px; }
+.pkey--chip { height: 28px; padding: 0 8px; flex: 1 1 0; }
+/* the dark key — the one safe action on the warning card */
+.pkey--ink { color: var(--bg); background: linear-gradient(var(--ink-key-top), var(--ink-key-bot)); box-shadow: inset 0 0 0 1px var(--ink-key-top), inset 0 -1px 0 rgba(255, 255, 255, .1), 0 1px 0 var(--key-lo); }
+.pkey--ink .icon { color: inherit; }
+.pkey--ink:active { background: var(--ink-key-top); box-shadow: inset 0 0 0 1px var(--ink-key-top), inset 0 2px 3px rgba(0, 0, 0, .35); }
+/* hold-to-confirm on a flat key: the ink line runs round the key in 0,6 s */
+.hold { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.hold rect { fill: none; stroke: var(--ink); stroke-width: 2; stroke-dasharray: 0 100; transition: stroke-dasharray var(--t1) var(--ease); }
+.is-holding .hold rect { stroke-dasharray: 100 0; transition: stroke-dasharray 600ms linear; }
+
+.kbd {
+  display: inline-grid; place-items: center; height: 20px; min-width: 24px; padding: 0 4px; border-radius: 6px;
+  font: 500 11px/1 "Martian Mono", ui-monospace, monospace; color: var(--ink-2); white-space: nowrap;
+  background: linear-gradient(var(--key-top), var(--key-bot)); box-shadow: inset 0 0 0 1px var(--edge), 0 1px 0 var(--key-lo);
+}
+
+/* =====================================================================
+   7. Banks — segmented switches; the chosen key stays pressed in
+   ===================================================================== */
+.bank {
+  position: relative; display: flex; height: 32px; border-radius: 6px; overflow: hidden; isolation: isolate;
+  background: linear-gradient(var(--key-top), var(--key-bot)); box-shadow: inset 0 1px 0 var(--key-hi), 0 1px 0 var(--key-lo);
+}
+.bank::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--edge); pointer-events: none; z-index: 2; }
+.bank > button {
+  position: relative; flex: 1 1 0; min-width: 0; padding: 0 8px; font-size: 12px; font-weight: 500; color: var(--ink-2); white-space: nowrap;
+  transition: color var(--t1) var(--ease), background-color var(--t1) var(--ease), box-shadow var(--t1) var(--ease);
+}
+.bank > button > span { display: inline-block; transition: transform var(--t1) var(--ease); }
+.bank > button + button::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: var(--edge); transition: opacity var(--t1); }
+.bank > button:hover { color: var(--ink); }
+.bank > button:focus-visible { outline-offset: -3px; border-radius: 4px; }
+.bank > [aria-checked="true"], .bank > [aria-selected="true"] { color: var(--ink); font-weight: 600; background: var(--sunk); box-shadow: inset 0 2px 3px var(--press); }
+.bank > [aria-checked="true"] > span, .bank > [aria-selected="true"] > span { transform: translateY(1px); }
+.bank > [aria-checked="true"]::before, .bank > [aria-checked="true"] + button::before,
+.bank > [aria-selected="true"]::before, .bank > [aria-selected="true"] + button::before { opacity: 0; }
+.bank--unit { width: 80px; flex: none; }
+.bank--w112 { width: 112px; flex: none; }
+.bank--w176 { width: 176px; }
+.bank--sm { height: 28px; }
+
+/* =====================================================================
+   8. Fields, switches, radios, indicators
+   ===================================================================== */
+.field {
+  display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; border-radius: 6px; cursor: text;
+  background: var(--sunk); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 2px var(--press), 0 1px 0 var(--key-hi);
+  transition: box-shadow var(--t1) var(--ease), opacity var(--t1) var(--ease);
+}
+.field:focus-within { box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 2px var(--press), 0 0 0 2px var(--focus); }
+.field input { flex: 1; width: 100%; height: 100%; text-align: right; font: 400 13px "Martian Mono", ui-monospace, monospace; }
+@supports (field-sizing: content) {
+  .field:not(:has(.txt)) { justify-content: flex-end; }
+  .field input:not(.txt) { flex: 0 1 auto; width: auto; min-width: 1ch; field-sizing: content; }
+}
+.field input.txt { text-align: left; font: 400 13px "Onest", sans-serif; }
+.field input::placeholder { color: var(--ink-2); opacity: 1; }
+.field__affix { flex: none; font-size: 12px; color: var(--ink-2); }
+.field__icon { color: var(--ink-2); }
+.field--num { width: 140px; }
+.field--md { width: 80px; }
+.field--xy { width: 64px; flex: none; }          /* X and Y stay equal and whole; «Выбрать» takes the rest, 84 px */
+.row__ctl > #pickBtn { flex: 1 1 auto; padding: 0 8px; }
+.field--time { width: 96px; }
+.field--clock { width: 64px; }
+.field--sm { width: 64px; }
+.field--grow, .field--fill { flex: 1; width: auto; }
+.opt-row .field { height: 28px; }
+.field:has(input:disabled) { opacity: .55; cursor: default; }
+.unit { color: var(--ink-2); }
+
+.toggle {
+  position: relative; width: 36px; height: 20px; flex: none; border-radius: 999px;
+  background: var(--sunk); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 2px var(--press), 0 1px 0 var(--key-hi);
+  transition: background-color var(--t2) var(--ease), box-shadow var(--t2) var(--ease), opacity var(--t1) var(--ease);
+}
+.toggle::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: linear-gradient(var(--knob-top), var(--knob-bot)); box-shadow: inset 0 0 0 1px var(--knob-edge), inset 0 1px 0 var(--key-hi), 0 1px 1px var(--key-lo);
+  transition: transform 400ms var(--spring);
+}
+.toggle[aria-checked="true"] { background: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), inset 0 1px 2px var(--press), 0 1px 0 var(--key-hi); }
+.toggle[aria-checked="true"]::after { transform: translateX(16px); }
+.toggle:disabled { opacity: .45; }
+
+.opts { display: flex; flex-direction: column; gap: 4px; }
+.opt-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.opt { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; color: var(--ink-2); text-align: left; transition: color var(--t1); }
+.opt::before {
+  content: ""; width: 16px; height: 16px; flex: none; border-radius: 50%;
+  background: linear-gradient(var(--key-top), var(--key-bot)); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 0 var(--key-hi), 0 1px 0 var(--key-lo);
+}
+.opt:hover { color: var(--ink); }
+.opt[aria-checked="true"] { color: var(--ink); }
+.opt[aria-checked="true"]::before { background: radial-gradient(circle, var(--ink) 0 3px, transparent 3.5px), var(--sunk); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 2px var(--press); }
+.opt[aria-checked="false"] + .field input { color: var(--ink-2); }
+
+.led { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--led-off); box-shadow: inset 0 1px 1px var(--press), 0 0 0 1px var(--edge); }
+.led--sm { width: 6px; height: 6px; }
+.led[data-led="on"], .led[data-led="pulse"], .led[data-led="blink"] { background: radial-gradient(circle at 34% 30%, var(--led-spec) 0 14%, var(--accent) 52%); box-shadow: 0 0 0 1px var(--edge); }
+.led[data-led="blink"] { animation: led-blink 1s infinite; }
+@keyframes led-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: .25; } }
+
+/* =====================================================================
+   9. Tabs, panes, form rows
+   Navigation is the only pill bank; option banks are 6 px slide switches.
+   ===================================================================== */
+.tabs { height: 36px; margin: 0 16px 16px; flex: none; border-radius: 999px; }
+.tabs > button { font-size: 13px; padding: 0 12px; }
+.tabs > button:focus-visible { border-radius: 999px; }
+.tabs > button > span { position: relative; }
+.tabs .led { position: absolute; left: 100%; top: 7px; margin-left: 8px; opacity: 0; transition: opacity var(--t2); }
+.tabs .led[data-led]:not([data-led="off"]) { opacity: 1; }
+.panes { position: relative; flex: 1; min-height: 0; }
+.pane { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.pane__scroll {
+  position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 12px 16px; scrollbar-gutter: stable;
+}
+.pane__scroll::-webkit-scrollbar, .settings__body::-webkit-scrollbar { width: 8px; }
+.pane__scroll::-webkit-scrollbar-track, .settings__body::-webkit-scrollbar-track { background: transparent; }
+.pane__scroll::-webkit-scrollbar-thumb, .settings__body::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: var(--edge) padding-box; }
+.pane__scroll.fade-b { -webkit-mask-image: linear-gradient(var(--mask) calc(100% - 24px), transparent); mask-image: linear-gradient(var(--mask) calc(100% - 24px), transparent); }
+.pane__scroll.fade-t { -webkit-mask-image: linear-gradient(transparent, var(--mask) 16px); mask-image: linear-gradient(transparent, var(--mask) 16px); }
+.pane__scroll.fade-t.fade-b { -webkit-mask-image: linear-gradient(transparent, var(--mask) 16px, var(--mask) calc(100% - 24px), transparent); mask-image: linear-gradient(transparent, var(--mask) 16px, var(--mask) calc(100% - 24px), transparent); }
+
+.group > * + * { margin-top: 8px; }
+.group > .reveal { margin-top: 0; }
+.group + .group { margin-top: 12px; }
+.row { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: 8px; align-items: center; min-height: 32px; }
+.row__label { color: var(--ink-2); line-height: 16px; }
+.row__ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.row--top { align-items: start; }
+.row--top > .row__label { padding-top: 6px; }
+.row--switch { grid-template-columns: minmax(0, 1fr) auto; }
+/* a label is a label: switch rows speak as quietly as the label column, the controls carry the values */
+.row__title { display: block; line-height: 16px; color: var(--ink-2); }
+.row__desc { display: block; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.row--switch.is-off .row__title, .row--sub:has(input:disabled) > .row__title { color: var(--ink-3); }   /* inactive (spec: ink-3 is for the inactive) */
+.hint { margin-left: 120px; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.hint .num { font-size: 11px; color: var(--ink); }
+.group > .hint { margin-top: 4px; }
+.reveal { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--t3) var(--ease); }
+.reveal.is-open { grid-template-rows: 1fr; }
+.reveal__in { min-height: 0; overflow: hidden; }
+.reveal__in > :first-child { margin-top: 8px; }
+.reveal__in > * + * { margin-top: 8px; }
+.reveal__in > .hint { margin-top: 4px; }
+.disclosure { display: flex; align-items: center; gap: 4px; height: 28px; color: var(--ink-2); }
+.disclosure:hover { color: var(--ink); }
+.disclosure .icon { transition: transform var(--t3) var(--ease); }
+.disclosure[aria-expanded="true"] .icon { transform: rotate(180deg); }
+
+/* =====================================================================
+   10. Deck — recessed display and the round main key
+   ===================================================================== */
+.deck { display: flex; align-items: center; gap: 12px; height: 84px; flex: none; padding: 11px 16px 12px; border-top: 1px solid var(--line); }
+.display {
+  flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  padding: 0 12px; border-radius: 6px; background: var(--sunk); box-shadow: inset 0 1px 2px var(--press), 0 1px 0 var(--key-hi);
+}
+.display__status { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.display__status > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
+.display__aux { margin-left: auto; font-weight: 400; color: var(--ink-2); }
+.display__aux .num { font-size: 11px; }
+.display__text { font-size: 12px; line-height: 16px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.display__text b { font-weight: 500; color: var(--ink); }
+.display__text .num { font-size: 11px; color: var(--ink); }
+.display__set { display: flex; align-items: center; gap: 8px; }
+.display__set .field { height: 28px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--edge), 0 1px 0 var(--key-lo); }
+.display__set .field:focus-within { box-shadow: inset 0 0 0 1px var(--edge), 0 0 0 2px var(--focus); }
+.readouts { display: grid; grid-template-columns: minmax(0, 1fr) 73px 64px; column-gap: 4px; }
+.ro { display: flex; flex-direction: column; min-width: 0; }
+.ro:last-child { align-items: flex-end; }
+.ro b { font: 400 13px/16px "Martian Mono", ui-monospace, monospace; white-space: nowrap; transition: color var(--t2) var(--ease); }
+.ro .legend { line-height: 14px; white-space: nowrap; }
+/* idle: the display goes quiet — the last run stays legible, but in ink-2 */
+.display.is-idle .display__status, .display.is-idle .ro b { color: var(--ink-2); }
+
+.primary { display: flex; align-items: center; gap: 8px; flex: none; }
+.primary:focus-visible { outline: none; }
+.primary:focus-visible .well { outline: 2px solid var(--focus); outline-offset: 2px; }
+.primary:disabled { cursor: default; }
+.primary:disabled .primary__text { color: var(--ink-2); }
+.primary__label { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: var(--label-w, 0); }
+#clkKey { --label-w: 40px; }
+#killKey, #restKey { --label-w: 68px; }
+.primary__text { font-size: 13px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.primary__hint { font-size: 11px; line-height: 14px; color: var(--ink-2); white-space: nowrap; }
+.well {
+  position: relative; display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: 50%;
+  background: var(--sunk); box-shadow: inset 0 1px 2px var(--press), 0 1px 0 var(--key-hi);
+  transition: box-shadow var(--t2) var(--ease);
+}
+/* latched main key: the bezel of its well lights up — accent on something that is working */
+.primary.is-latched .well { box-shadow: inset 0 0 0 2px var(--accent), inset 0 1px 2px var(--press), 0 1px 0 var(--key-hi); }
+.well > .rkey { --d: 48px; }
+.well > .rkey .glyph, .well > .rkey .icon { width: 18px; height: 18px; }
+.well__ring { position: absolute; inset: 0; width: 56px; height: 56px; transform: rotate(-90deg); pointer-events: none; }
+.well__ring circle { fill: none; stroke: var(--ink); stroke-width: 3; stroke-dasharray: 0 100; transition: stroke-dasharray var(--t1) var(--ease); }
+.is-holding .well__ring circle { stroke-dasharray: 100 0; transition: stroke-dasharray 600ms linear; }
+.is-holding .rkey { transform: translateY(2px); }
+
+/* =====================================================================
+   11. Power — keypad and the clock dial
+   ===================================================================== */
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 8px; }
+.pad { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--ink-2); }
+.pad:focus-visible { outline: none; }
+.pad:focus-visible .rkey { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pad__label { font-size: 12px; line-height: 16px; }
+.pad[aria-checked="true"] { color: var(--ink); }
+.pad[aria-checked="true"] .pad__label { font-weight: 600; }
+.pad[aria-checked="true"] .rkey { color: var(--ink); transform: translateY(1px); background: linear-gradient(var(--sunk), var(--key-top)); box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 3px var(--press); }
+.chips { display: flex; gap: 8px; }
+.armed { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 0 16px 8px; }
+.dial { position: relative; width: 280px; height: 280px; flex: none; }
+.dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tick { stroke: var(--ink-3); stroke-width: 1; stroke-linecap: round; transition: opacity var(--t3) var(--ease); }
+.tick--major { stroke: var(--ink-2); stroke-width: 1.5; }
+.tick.is-past { opacity: .28; }
+.dial__track { fill: none; stroke: var(--line); stroke-width: 1; }
+.dial__arc { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
+.dial__hand { stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; }
+.dial__hub { fill: var(--accent); }
+.dial__face {
+  position: absolute; left: 30px; top: 30px; width: 220px; height: 220px; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: var(--sunk); box-shadow: inset 0 2px 4px var(--press), 0 1px 0 var(--key-hi);
+}
+.dial__state { display: flex; align-items: center; gap: 8px; }
+.dial__caption { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.dial__caption .num { font-size: 11px; color: var(--ink); }
+.roller { display: flex; height: 48px; font: 500 40px/48px "Martian Mono", ui-monospace, monospace; color: var(--ink); }
+.roll { position: relative; width: .7em; height: 48px; overflow: hidden; }
+.roll--colon { width: .36em; }
+.roll__d { position: absolute; left: 50%; top: 0; transform: translateX(-50%); }
+.roller { transition: color var(--t2) var(--ease); }
+.is-paused .roller { color: var(--ink-2); }     /* pause is a steady state; only the LED blinks */
+.deck--keys { justify-content: space-between; gap: 8px; }
+.deck--keys .pkey { flex: 1 1 0; }
+
+/* =====================================================================
+   12. Processes
+   ===================================================================== */
+.proc { display: flex; flex-direction: column; }
+.proc__top { display: flex; gap: 8px; padding: 0 16px; }
+.aim-reveal > .reveal__in { padding: 0 16px; }
+.aim-hint { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 6px; font-size: 12px; color: var(--ink); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 2px var(--press); }
+.aim-hint .icon { color: var(--ink-2); }
+.aim-hint > span { margin-left: auto; color: var(--ink-2); }
+.timers { margin: 12px 16px 0; }
+.timers > * + * { margin-top: 4px; }
+.task {
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 12px; border-radius: 6px; overflow: hidden;
+  background: var(--sunk); box-shadow: inset 0 1px 2px var(--press), 0 1px 0 var(--key-hi);
+}
+.task__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task__when { flex: none; color: var(--ink-2); white-space: nowrap; }
+.task__when .num { font-size: 12px; color: var(--ink); }
+.task .rkey { margin-left: auto; }
+.plist__head { display: flex; justify-content: space-between; margin: 12px 16px 0; padding: 0 8px; }
+.plist__head button:hover, .plist__head button[aria-pressed="true"] { color: var(--ink); }
+.plist__head button[aria-pressed="true"]::after { content: "↓"; margin-left: 4px; }
+.plist__end, .prow__end { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+.plist__pid, .prow__pid { width: 40px; text-align: right; }
+.plist__mem, .prow__mem { width: 64px; text-align: right; }
+.plist { flex: 1; min-height: 0; margin-top: 4px; }
+.prow {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 8px; border-radius: 6px; text-align: left;
+  transition: background-color var(--t1) var(--ease), box-shadow var(--t1) var(--ease), opacity var(--t3) var(--ease);
+}
+.prow:hover { background: var(--hover); }
+.prow[aria-selected="true"] { background: var(--sunk); box-shadow: inset 0 1px 2px var(--press), 0 1px 0 var(--key-hi); }
+.prow > .icon { color: var(--ink-2); }
+.prow__name { white-space: nowrap; }
+.prow__count { flex: none; font-size: 11px; color: var(--ink-2); }
+.prow__title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--ink-2); }
+.prow__warn { flex: none; color: var(--ink-2); }
+.prow__pid, .prow__mem { flex: none; font-size: 11px; color: var(--ink-2); }
+.prow.is-gone { opacity: .5; }
+.is-aiming .prow:hover { background: none; box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.footnote { margin-top: 8px; padding: 0 8px; font-size: 12px; color: var(--ink-2); }
+.footnote .num { font-size: 11px; }
+.empty { padding: 24px 8px; color: var(--ink-2); }
+
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; flex-direction: column;
+  border-radius: 10px 10px 0 0; background: var(--surface); box-shadow: var(--shadow-sheet);
+  transform: translateY(0); transition: transform var(--t3) var(--ease), visibility 0s;
+}
+.sheet[data-state="closed"] { transform: translateY(calc(100% + 24px)); visibility: hidden; transition: transform var(--t2) var(--ease), visibility 0s linear var(--t2); }
+.sheet__head { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 16px; }
+.sheet__head > .icon { color: var(--ink-2); }
+.sheet__name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet__meta { flex: none; font-size: 11px; color: var(--ink-2); }
+.sheet__head .ibtn { margin-left: auto; }
+.sheet__warn { display: flex; align-items: center; gap: 8px; margin: -4px 16px 8px; font-size: 12px; color: var(--ink); }
+.sheet__body { padding: 0 16px 12px; }
+.sheet .deck { background: var(--surface); }
+/* resting deck of «Процессы»: says what to do; the sheet's own deck lands exactly on it */
+.display__text--wrap { white-space: normal; }
+.primary:disabled .well .rkey, .primary:disabled:hover .well .rkey { color: var(--ink-3); }
+
+/* =====================================================================
+   13. Settings panel — drops from the title bar like a shutter
+   ===================================================================== */
+.settings {
+  position: absolute; top: 40px; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; flex-direction: column;
+  background: var(--surface); border-top: 1px solid var(--line);
+  clip-path: inset(0 0 0 0); transition: clip-path var(--t3) var(--ease), opacity var(--t2) var(--ease), visibility 0s;
+}
+.settings[data-state="closed"] { clip-path: inset(0 0 100% 0); opacity: 0; visibility: hidden; transition: clip-path var(--t2) var(--ease), opacity var(--t2) var(--ease), visibility 0s linear var(--t2); }
+.settings__head { display: flex; align-items: center; height: 44px; flex: none; padding: 0 6px 0 16px; }
+.settings__head h2 { font-size: 15px; font-weight: 600; }
+.settings__head .ibtn { margin-left: auto; }
+.settings__body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 24px 16px; scrollbar-gutter: stable; }
+.settings__body h3 { margin: 16px 0 4px; }
+.settings__body h3:first-child { margin-top: 0; }
+.srow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.srow > span { min-width: 0; }
+.srow .bank { width: 264px; flex: none; }
+.srow .bank--2 { width: 144px; }
+.hk { min-width: 56px; height: 28px; padding: 0 8px; border-radius: 6px; font: 400 12px "Martian Mono", ui-monospace, monospace; background: var(--sunk); box-shadow: inset 0 1px 2px var(--press), 0 1px 0 var(--key-hi); }
+.hk.is-rec { color: var(--ink-2); font-family: "Onest", sans-serif; }
+.settings__keys { display: flex; gap: 8px; padding-top: 4px; }
+.settings__note { margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+
+/* =====================================================================
+   14. Status strip
+   ===================================================================== */
+/* the hairline is an inset shadow, so the 28 px box centres 16 px rows and 6 px lamps on whole pixels */
+.strip { display: flex; align-items: center; gap: 16px; height: 28px; flex: none; padding: 0 16px; box-shadow: inset 0 1px 0 var(--line); font-size: 12px; line-height: 16px; overflow: hidden; }
+/* entries share the width fairly: each grows to its natural width, and when two do not fit,
+   both names ellipsize evenly instead of one shrinking to a stub («Вы…») */
+.strip__item { display: inline-flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; max-width: max-content; height: 28px; color: var(--ink); white-space: nowrap; }
+.strip__item .led { margin-right: 4px; }
+.strip__item:hover .strip__text { text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 3px; }
+.strip__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.strip__via { flex: none; color: var(--ink-2); }
+.strip__via:empty, .strip__item .num:empty { display: none; }
+.strip__item .num { flex: none; font-size: 11px; }
+.strip__empty { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); }
+
+/* =====================================================================
+   15. Mini bar — a pocket-radio strip; the only perforated grille
+   ===================================================================== */
+.mini { position: relative; display: flex; align-items: center; gap: 8px; width: 300px; height: 52px; padding: 0 8px 0 12px; border-radius: 8px; background: var(--bg); user-select: none; }
+.mini--window { box-shadow: var(--shadow-win); }
+.mini__grip { width: 20px; height: 28px; flex: none; background: radial-gradient(circle, var(--grille) 0 1px, transparent 1.4px) 0 0 / 4px 4px; }
+.mini__read { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.mini__legend { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 14px; }
+.mini__legend .name { text-transform: none; letter-spacing: 0; }   /* file names keep their own case */
+.mini__value { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; line-height: 20px; }
+.mini__value .num { font-size: 15px; }
+.mini__value .unit { font-size: 12px; }
+.mini__value .idle { color: var(--ink-2); }
+.mini .rkey { --d: 32px; }
+.mini .rkey .glyph { width: 16px; height: 16px; }
+
+/* =====================================================================
+   16. Warning card
+   ===================================================================== */
+.warn { display: flex; flex-direction: column; gap: 16px; width: 300px; padding: 16px; border-radius: 8px; background: var(--bg); box-shadow: var(--shadow-win); -webkit-user-select: none; user-select: none; }
+.warn__top { display: flex; align-items: center; gap: 16px; }
+.warn__dial { width: 64px; height: 64px; flex: none; }
+.warn__dial svg { width: 100%; height: 100%; overflow: visible; }
+.warn__body { display: flex; flex-direction: column; min-width: 0; }
+.warn__title { font-size: 13px; line-height: 16px; font-weight: 600; color: var(--ink); }
+.warn__time { margin-top: 4px; font: 500 24px/32px "Martian Mono", ui-monospace, monospace; }
+.warn__keys { display: flex; gap: 8px; }
+.warn__keys .pkey { flex: 1 1 0; }
+.warn__keys .pkey--ink { flex: 3 1 0; }
+.warn__keys .pkey:not(.pkey--ink) { flex: 2 1 0; }
+.warn.is-resolved .warn__time { color: var(--ink-2); }
+
+/* =====================================================================
+   17. Theme switch and reduced motion
+   ===================================================================== */
+:root.vt-reveal::view-transition-old(root), :root.vt-reveal::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+:root.theme-fade *, :root.theme-fade *::before, :root.theme-fade *::after { transition: background-color var(--t3) var(--ease), color var(--t3) var(--ease), box-shadow var(--t3) var(--ease), fill var(--t3), stroke var(--t3) !important; }
+@media (prefers-reduced-motion: reduce) {
+  .win, .reveal, .disclosure .icon, .toggle::after, .bank > button > span, .rkey, .pkey { transition-property: opacity, background-color, color, box-shadow !important; }
+  .rkey:active, button:active .rkey, .is-latched .rkey, .pad[aria-checked="true"] .rkey, .pkey:active, .pkey.is-holding, .is-holding .rkey { transform: none !important; }
+  .led[data-led="blink"] { animation: none; opacity: .5; }   /* steady half-lit instead of blinking */
+  .settings, .settings[data-state="closed"] { clip-path: none; }
+  /* the panel fades in and out in place: visible at once when opening, hidden only after the fade */
+  .sheet { transition: opacity var(--t2) var(--ease), visibility 0s; }
+  .sheet[data-state="closed"] { transform: none; opacity: 0; transition: opacity var(--t2) var(--ease), visibility 0s linear var(--t2); }
+  .bank > [aria-checked="true"] > span, .bank > [aria-selected="true"] > span { transform: none; }
+}
+
+/* =====================================================================
+   18. Narrow viewports
+   ===================================================================== */
+@media (max-width: 759px) {
+  .page-head { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .exhibits { flex-direction: column; align-items: center; gap: 40px; }
+  .exhibits__side { padding-top: 0; }
+}
+@media (max-width: 411px) {
+  .stage { zoom: .84; }
+  .exhibits__side { width: 100%; max-width: 300px; zoom: .96; }
+}
+</style>
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M8.5 3.5h7M10 3.5v5.25l-3 4.5h10l-3-4.5V3.5M12 13.25v7.25"/></symbol>
+  <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M20 4l-6.5 6.5M13.5 4.5v6h6M4 20l6.5-6.5M10.5 19.5v-6h-6"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M13.5 10.5L20 4M14 4h6v6M10.5 13.5L4 20M10 20H4v-6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M10.43 5.18L10.63 2.85L13.37 2.85L13.57 5.18A7 7 0 0 1 15.71 6.06L17.5 4.56L19.44 6.5L17.94 8.29A7 7 0 0 1 18.82 10.43L21.15 10.63L21.15 13.37L18.82 13.57A7 7 0 0 1 17.94 15.71L19.44 17.5L17.5 19.44L15.71 17.94A7 7 0 0 1 13.57 18.82L13.37 21.15L10.63 21.15L10.43 18.82A7 7 0 0 1 8.29 17.94L6.5 19.44L4.56 17.5L6.06 15.71A7 7 0 0 1 5.18 13.57L2.85 13.37L2.85 10.63L5.18 10.43A7 7 0 0 1 6.06 8.29L4.56 6.5L6.5 4.56L8.29 6.06A7 7 0 0 1 10.43 5.18Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.25 15.25L20 20"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6.5 9.5L12 15l5.5-5.5"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M4.5 5.5a1 1 0 0 1 1-1h10l4 4v10a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/><path d="M7.5 19.5V14.5a.5.5 0 0 1 .5-.5h8a.5.5 0 0 1 .5.5v5M8.5 4.5V8h6V4.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M7.4 6.4A7.5 7.5 0 1 0 16.6 6.4"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M17.25 9.75h4.5v-4.5"/><path d="M17.66 18a8.25 8.25 0 1 1 .17-11.83l3.92 3.58"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></symbol>
+  <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5M3.6 11l3.4.9-.9-3.4M20.4 13l-3.4-.9.9 3.4M6.1 15.5l.9-3.4-3.4.9M17.9 8.5l-.9 3.4 3.4-.9"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="1.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-signout" viewBox="0 0 24 24"><path d="M10 4.5H5.5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1H10M10.5 12H20M16.5 8.5L20 12l-3.5 3.5"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5l3-3M9.5 2.5h5M12 2.5V6"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.6v12.8l10-6.4z"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M10.7 4.3a1.5 1.5 0 0 1 2.6 0l7.4 12.8a1.5 1.5 0 0 1-1.3 2.3H4.6a1.5 1.5 0 0 1-1.3-2.3z"/><path d="M12 9.5v4M12 16.4v.1"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5L19 6v5.5c0 4.4-2.9 7.4-7 9-4.1-1.6-7-4.6-7-9V6z"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M6.75 9.75h-4.5v-4.5"/><path d="M6.34 18a8.25 8.25 0 1 0-.17-11.83L2.25 9.75"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 14.5V4M7.5 8.5L12 4l4.5 4.5M4.5 14.5v4a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 4v10.5M7.5 10L12 14.5l4.5-4.5M4.5 14.5v4a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="p-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-2.3 2.4-3.5 5.2-3.5 8.5s1.2 6.1 3.5 8.5c2.3-2.4 3.5-5.2 3.5-8.5S14.3 5.9 12 3.5z"/></symbol>
+  <symbol id="p-chat" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 0 0-7.3 12.85L3.5 20.5l4.15-1.2A8.5 8.5 0 1 0 12 3.5z"/></symbol>
+  <symbol id="p-headset" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><path d="M4 14.5h2.5a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM20 14.5h-2.5a1 1 0 0 0-1 1V19a1 1 0 0 0 1 1H19a1 1 0 0 0 1-1z"/></symbol>
+  <symbol id="p-gamepad" viewBox="0 0 24 24"><path d="M8 7.5h8a4.5 4.5 0 0 1 4.4 3.6l1 5a2.6 2.6 0 0 1-4.4 2.3l-2.3-2.4H9.3L7 18.4a2.6 2.6 0 0 1-4.4-2.3l1-5A4.5 4.5 0 0 1 8 7.5z"/><path d="M8 10.5v3M6.5 12h3M15.5 11.25v.01M17.5 13v.01"/></symbol>
+  <symbol id="p-cube" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4.2 7.6L12 12l7.8-4.4M12 12v9"/></symbol>
+  <symbol id="p-note" viewBox="0 0 24 24"><path d="M6.5 3.5H14l4 4v12a1 1 0 0 1-1 1H6.5a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M13.5 3.5V8H18M9 12.5h6M9 16h6"/></symbol>
+  <symbol id="p-folder" viewBox="0 0 24 24"><path d="M3.5 6.5a1 1 0 0 1 1-1h4.6l2 2.2h8.4a1 1 0 0 1 1 1v9.8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="g-play" viewBox="0 0 24 24"><path d="M8 5.6v12.8a.6.6 0 0 0 .92.5l10.1-6.4a.6.6 0 0 0 0-1L8.92 5.1A.6.6 0 0 0 8 5.6z"/></symbol>
+  <symbol id="g-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></symbol>
+  <symbol id="g-click" viewBox="0 0 24 24"><path d="M10 10l9.5 3.4-4.1 1.9-1.9 4.1z"/><path d="M10 2.5v3.5M2.5 10H6M4.7 4.7l2.4 2.4M15.3 4.7l-2.4 2.4M4.7 15.3l2.4-2.4" fill="none"/></symbol>
+</svg>
+
+<header class="page-head">
+  <div>
+    <h1>A · Настольный прибор</h1>
+    <p>Тёплая бумага и графит, круглые вогнутые клавиши, оранжевая главная и циферблат с секундной стрелкой — в духе Braun.</p>
+  </div>
+  <div class="bank bank--sm" role="radiogroup" aria-label="Тема макета">
+    <button role="radio" data-review-theme="light"><span>Светлая</span></button>
+    <button role="radio" data-review-theme="dark"><span>Тёмная</span></button>
+  </div>
+</header>
+
+<main class="exhibits">
+  <figure class="exhibit">
+    <div class="stage">
+      <div class="win" id="win" data-mode="full">
+        <div class="win__full" id="winFull">
+
+          <header class="titlebar">
+            <span class="wordmark">AFKit</span>
+            <div class="titlebar__tools">
+              <button class="ibtn" id="pinBtn" aria-pressed="true" aria-label="Поверх всех окон" title="Поверх всех окон"><svg class="icon"><use href="#i-pin"/></svg></button>
+              <button class="ibtn" id="miniBtn" aria-label="Мини-режим" title="Мини-режим · F8"><svg class="icon"><use href="#i-collapse"/></svg></button>
+              <button class="ibtn" id="gearBtn" aria-pressed="false" aria-expanded="false" aria-controls="settings" aria-label="Настройки" title="Настройки"><svg class="icon"><use href="#i-gear"/></svg></button>
+              <span class="titlebar__sep" aria-hidden="true"></span>
+              <button class="ibtn" aria-label="Свернуть" title="Свернуть"><svg class="icon"><use href="#i-minimize"/></svg></button>
+              <button class="ibtn" id="closeBtn" aria-label="Закрыть" title="Закрыть: свернуть в трей"><svg class="icon"><use href="#i-close"/></svg></button>
+            </div>
+          </header>
+
+          <nav class="tabs bank" role="tablist" aria-label="Разделы">
+            <button role="tab" id="tab-clicker" data-tab="clicker" aria-controls="pane-clicker" aria-selected="true"><span>Кликер<i class="led led--sm" data-mark="clicker"></i></span></button>
+            <button role="tab" id="tab-power" data-tab="power" aria-controls="pane-power" aria-selected="false" tabindex="-1"><span>Питание<i class="led led--sm" data-mark="power"></i></span></button>
+            <button role="tab" id="tab-proc" data-tab="proc" aria-controls="pane-proc" aria-selected="false" tabindex="-1"><span>Процессы<i class="led led--sm" data-mark="proc"></i></span></button>
+          </nav>
+
+          <div class="panes">
+            <!-- ======================= Кликер ======================= -->
+            <section class="pane" id="pane-clicker" role="tabpanel" aria-labelledby="tab-clicker">
+              <div class="pane__scroll">
+                <div class="group">
+                  <div class="row">
+                    <span class="row__label" id="l-target">Цель</span>
+                    <div class="bank" role="radiogroup" aria-labelledby="l-target">
+                      <button role="radio" data-model="c.target" data-value="cursor"><span>Под курсором</span></button>
+                      <button role="radio" data-model="c.target" data-value="point"><span>В точке</span></button>
+                    </div>
+                  </div>
+                  <div class="reveal" id="pointReveal">
+                    <div class="reveal__in">
+                      <div class="row">
+                        <span class="row__label"></span>
+                        <div class="row__ctl">
+                          <label class="field field--xy"><span class="field__affix">X</span><input data-num="x" inputmode="numeric" aria-label="X, пикселей"></label>
+                          <label class="field field--xy"><span class="field__affix">Y</span><input data-num="y" inputmode="numeric" aria-label="Y, пикселей"></label>
+                          <button class="pkey" id="pickBtn" aria-pressed="false"><svg class="icon"><use href="#i-crosshair"/></svg>Выбрать</button>
+                        </div>
+                      </div>
+                      <p class="hint" id="pointHint"><kbd class="kbd">F7</kbd> — запомнить позицию курсора</p>
+                    </div>
+                  </div>
+                  <div class="row">
+                    <span class="row__label" id="l-btn">Кнопка мыши</span>
+                    <div class="bank" role="radiogroup" aria-labelledby="l-btn">
+                      <button role="radio" data-model="c.btn" data-value="left"><span>Левая</span></button>
+                      <button role="radio" data-model="c.btn" data-value="right"><span>Правая</span></button>
+                      <button role="radio" data-model="c.btn" data-value="middle"><span>Средняя</span></button>
+                    </div>
+                  </div>
+                  <div class="row">
+                    <span class="row__label" id="l-type">Клик</span>
+                    <div class="bank" role="radiogroup" aria-labelledby="l-type">
+                      <button role="radio" data-model="c.type" data-value="single"><span>Одинарный</span></button>
+                      <button role="radio" data-model="c.type" data-value="double"><span>Двойной</span></button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="group">
+                  <div class="row">
+                    <span class="row__label">Интервал</span>
+                    <div class="row__ctl">
+                      <label class="field field--num"><input data-num="interval" inputmode="decimal" aria-label="Интервал"></label>
+                      <div class="bank bank--unit" role="radiogroup" aria-label="Единицы интервала">
+                        <button role="radio" data-model="c.ivUnit" data-value="ms"><span>мс</span></button>
+                        <button role="radio" data-model="c.ivUnit" data-value="s"><span>с</span></button>
+                      </div>
+                    </div>
+                  </div>
+                  <p class="hint" id="rateHint"></p>
+                  <div class="row">
+                    <span class="row__label">Разброс</span>
+                    <div class="row__ctl">
+                      <label class="field field--num"><span class="field__affix">±</span><input data-num="jitter" inputmode="decimal" aria-label="Разброс интервала"></label>
+                      <div class="bank bank--unit" role="radiogroup" aria-label="Единицы разброса">
+                        <button role="radio" data-model="c.jitUnit" data-value="ms"><span>мс</span></button>
+                        <button role="radio" data-model="c.jitUnit" data-value="s"><span>с</span></button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="group">
+                  <div class="row row--top">
+                    <span class="row__label" id="l-stop">Остановка</span>
+                    <div class="opts" role="radiogroup" aria-labelledby="l-stop">
+                      <div class="opt-row"><button class="opt" role="radio" data-model="c.stop" data-value="manual">Пока не остановлю</button></div>
+                      <div class="opt-row"><button class="opt" role="radio" data-model="c.stop" data-value="time">Через время</button><label class="field field--time"><input data-time="stopTime" aria-label="Остановить через"></label></div>
+                      <div class="opt-row"><button class="opt" role="radio" data-model="c.stop" data-value="clicks">После N кликов</button><label class="field field--sm"><input data-num="stopClicks" inputmode="numeric" aria-label="Количество кликов"></label></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="group">
+                  <button class="disclosure" id="moreBtn" aria-expanded="false" aria-controls="moreReveal"><span class="legend">Дополнительно</span><svg class="icon"><use href="#i-chevron"/></svg></button>
+                  <div class="reveal" id="moreReveal">
+                    <div class="reveal__in">
+                      <div class="row row--switch">
+                        <span class="row__title">Разброс позиции</span>
+                        <label class="field field--md"><span class="field__affix">±</span><input data-num="posJitter" inputmode="numeric" aria-label="Разброс позиции, px"><span class="field__affix">px</span></label>
+                      </div>
+                      <div class="row row--switch">
+                        <span class="row__title">Длительность нажатия</span>
+                        <label class="field field--md"><input data-num="hold" inputmode="numeric" aria-label="Длительность нажатия, мс"><span class="field__affix">мс</span></label>
+                      </div>
+                      <div class="row row--switch">
+                        <span class="row__title">Задержка старта</span>
+                        <label class="field field--md"><input data-num="delay" inputmode="numeric" aria-label="Задержка старта, с"><span class="field__affix">с</span></label>
+                      </div>
+                      <div class="row row--switch" id="pauseRow">
+                        <span><span class="row__title">Пауза при движении мыши</span><span class="row__desc">только в режиме «В точке»</span></span>
+                        <button class="toggle" role="switch" data-model="c.pauseMove" aria-label="Пауза при движении мыши"></button>
+                      </div>
+                      <div class="row row--switch row--sub">
+                        <span class="row__title">Продолжить через</span>
+                        <label class="field field--md"><input data-num="resume" inputmode="numeric" aria-label="Продолжить через, с"><span class="field__affix">с</span></label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="group">
+                  <div class="row">
+                    <span class="row__label">Пресет</span>
+                    <div class="row__ctl">
+                      <label class="field field--grow"><input class="txt" id="presetName" value="Без названия" spellcheck="false" aria-label="Название пресета"></label>
+                      <button class="rkey rkey--sm" id="presetSave" aria-label="Сохранить пресет" title="Сохранить пресет"><svg class="icon"><use href="#i-save"/></svg></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="deck">
+                <div class="display is-idle" id="clkDisplay">
+                  <div class="display__status"><i class="led" data-clk-led></i><span id="clkStatus">Остановлен</span><span class="display__aux" id="clkAux"></span></div>
+                  <div class="readouts">
+                    <span class="ro"><b class="num" id="roClicks">0</b> <span class="legend">Клики</span></span>
+                    <span class="ro"><b class="num" id="roTime">00:00:00</b> <span class="legend">Время</span></span>
+                    <span class="ro"><b class="num" id="roRate">—</b> <span class="legend">Кликов/с</span></span>
+                  </div>
+                </div>
+                <button class="primary" id="clkKey" aria-keyshortcuts="F6">
+                  <span class="primary__label"><span class="primary__text" id="clkKeyText">Старт</span><kbd class="kbd">F6</kbd></span>
+                  <span class="well"><span class="rkey rkey--accent"><svg class="glyph"><use href="#g-play"/></svg></span></span>
+                </button>
+              </div>
+            </section>
+
+            <!-- ======================= Питание ======================= -->
+            <section class="pane" id="pane-power" role="tabpanel" aria-labelledby="tab-power" hidden>
+              <div class="pane__scroll" id="powerSetup">
+                <div class="group">
+                  <span class="legend" id="l-action">Действие</span>
+                  <div class="keypad" role="radiogroup" aria-labelledby="l-action">
+                    <button class="pad" role="radio" data-model="p.action" data-value="shutdown"><span class="rkey"><svg class="icon icon--20"><use href="#i-power"/></svg></span><span class="pad__label">Выключение</span></button>
+                    <button class="pad" role="radio" data-model="p.action" data-value="restart"><span class="rkey"><svg class="icon icon--20"><use href="#i-restart"/></svg></span><span class="pad__label">Перезагрузка</span></button>
+                    <button class="pad" role="radio" data-model="p.action" data-value="sleep"><span class="rkey"><svg class="icon icon--20"><use href="#i-moon"/></svg></span><span class="pad__label">Сон</span></button>
+                    <button class="pad" role="radio" data-model="p.action" data-value="hibernate"><span class="rkey"><svg class="icon icon--20"><use href="#i-snow"/></svg></span><span class="pad__label">Гибернация</span></button>
+                    <button class="pad" role="radio" data-model="p.action" data-value="lock"><span class="rkey"><svg class="icon icon--20"><use href="#i-lock"/></svg></span><span class="pad__label">Блокировка</span></button>
+                    <button class="pad" role="radio" data-model="p.action" data-value="logout"><span class="rkey"><svg class="icon icon--20"><use href="#i-signout"/></svg></span><span class="pad__label">Выход</span></button>
+                  </div>
+                </div>
+                <div class="group">
+                  <div class="row row--switch" id="forceRow">
+                    <span><span class="row__title">Принудительно</span><span class="row__desc" id="forceDesc">закрыть программы без сохранения</span></span>
+                    <button class="toggle" role="switch" data-model="p.force" aria-label="Принудительно"></button>
+                  </div>
+                </div>
+                <div class="group">
+                  <div class="row">
+                    <span class="row__label" id="l-when">Когда</span>
+                    <div class="row__ctl">
+                      <div class="bank bank--w112" role="radiogroup" aria-labelledby="l-when">
+                        <button role="radio" data-model="p.when" data-value="after"><span>Через</span></button>
+                        <button role="radio" data-model="p.when" data-value="at"><span>В</span></button>
+                      </div>
+                      <label class="field field--fill" id="pAfterField"><input data-time="powerAfter" aria-label="Через, чч:мм:сс"></label>
+                      <label class="field field--fill" id="pAtField" hidden><input data-clock="powerAt" aria-label="В, чч:мм"></label>
+                    </div>
+                  </div>
+                  <div class="reveal is-open" id="pChips">
+                    <div class="reveal__in">
+                      <div class="row">
+                        <span class="row__label"></span>
+                        <div class="chips">
+                          <button class="pkey pkey--chip" data-chip="900">15 мин</button>
+                          <button class="pkey pkey--chip" data-chip="1800">30 мин</button>
+                          <button class="pkey pkey--chip" data-chip="3600">1 ч</button>
+                          <button class="pkey pkey--chip" data-chip="7200">2 ч</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="group">
+                  <div class="row row--top">
+                    <span class="row__label" id="l-awake">Не давать уснуть</span>
+                    <div class="opts" role="radiogroup" aria-labelledby="l-awake">
+                      <div class="opt-row"><button class="opt" role="radio" data-model="p.awake" data-value="off">Выкл</button></div>
+                      <div class="opt-row"><button class="opt" role="radio" data-model="p.awake" data-value="timer">Пока заведён таймер</button></div>
+                      <div class="opt-row"><button class="opt" role="radio" data-model="p.awake" data-value="always">Всегда</button></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="armed" id="powerArmed" hidden>
+                <div class="dial" id="dial">
+                  <svg viewBox="0 0 280 280" aria-hidden="true">
+                    <g id="dialTicks"></g>
+                    <circle class="dial__track" cx="140" cy="140" r="121"/>
+                    <circle class="dial__arc" id="dialArc" cx="140" cy="140" r="121" pathLength="1000" transform="rotate(-90 140 140)"/>
+                    <line class="dial__hand" id="dialHand" x1="140" y1="154" x2="140" y2="6"/>
+                  </svg>
+                  <div class="dial__face">
+                    <span class="dial__state legend"><i class="led" data-led="on" id="dialLed"></i><span id="dialState">Заведён</span></span>
+                    <div class="roller" id="roller" role="timer" aria-label="Осталось"></div>
+                    <p class="dial__caption" id="dialCaption"></p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="deck" id="powerDeck">
+                <div class="display is-idle">
+                  <div class="display__status"><i class="led" data-led="off"></i><span>Не заведён</span></div>
+                  <p class="display__text" id="powerSummary"></p>
+                </div>
+                <button class="primary" id="armKey">
+                  <span class="primary__label"><span class="primary__text">Завести</span></span>
+                  <span class="well"><span class="rkey rkey--accent"><svg class="icon"><use href="#i-timer"/></svg></span></span>
+                </button>
+              </div>
+              <div class="deck deck--keys" id="armedDeck" hidden>
+                <button class="pkey pkey--lg" id="pauseKey" aria-pressed="false"><svg class="icon"><use href="#i-pause"/></svg><span>Пауза</span></button>
+                <button class="pkey pkey--lg" id="plusKey"><svg class="icon"><use href="#i-timer"/></svg>+10 мин</button>
+                <button class="pkey pkey--lg" id="cancelKey"><svg class="icon"><use href="#i-close"/></svg>Отмена</button>
+              </div>
+            </section>
+
+            <!-- ======================= Процессы ======================= -->
+            <section class="pane proc" id="pane-proc" role="tabpanel" aria-labelledby="tab-proc" hidden>
+              <div class="proc__top">
+                <label class="field field--grow"><svg class="icon field__icon"><use href="#i-search"/></svg><input class="txt" id="procSearch" placeholder="Поиск процесса" spellcheck="false" aria-label="Поиск процесса"></label>
+                <button class="pkey" id="aimBtn" aria-pressed="false"><svg class="icon"><use href="#i-crosshair"/></svg>Прицел</button>
+              </div>
+              <div class="reveal aim-reveal" id="aimReveal">
+                <div class="reveal__in">
+                  <div class="aim-hint" id="aimHint"><svg class="icon"><use href="#i-crosshair"/></svg>Кликните по окну…<span><kbd class="kbd">Esc</kbd> — отмена</span></div>
+                </div>
+              </div>
+              <div class="timers" id="timers">
+                <span class="legend">Таймеры</span>
+                <div id="taskList"></div>
+              </div>
+              <div class="plist__head">
+                <button class="legend" data-sort="name">Процесс</button>
+                <span class="plist__end"><span class="legend plist__pid">PID</span><button class="legend plist__mem" data-sort="mem">Память</button></span>
+              </div>
+              <div class="pane__scroll plist" id="plist" role="listbox" aria-label="Процессы"></div>
+
+              <div class="deck" id="procDeck">
+                <div class="display is-idle">
+                  <div class="display__status"><i class="led" data-led="off"></i><span>Ничего не выбрано</span></div>
+                  <p class="display__text display__text--wrap">Выберите процесс в списке или «Прицелом»</p>
+                </div>
+                <button class="primary" id="restKey" disabled>
+                  <span class="primary__label"><span class="primary__text">Завершить</span><span class="primary__hint">удерживать</span></span>
+                  <span class="well"><span class="rkey"><svg class="icon"><use href="#i-close"/></svg></span></span>
+                </button>
+              </div>
+
+              <div class="sheet" id="sheet" data-state="closed" aria-label="Завершение процесса">
+                <div class="sheet__head">
+                  <svg class="icon" id="sheetIcon"><use href="#p-globe"/></svg>
+                  <span class="sheet__name" id="sheetName"></span>
+                  <span class="sheet__meta num" id="sheetMeta"></span>
+                  <button class="ibtn" id="sheetClose" aria-label="Закрыть панель"><svg class="icon"><use href="#i-close"/></svg></button>
+                </div>
+                <p class="sheet__warn" id="sheetWarn" hidden><svg class="icon"><use href="#i-warn"/></svg>Оболочка Windows перезапустится</p>
+                <div class="sheet__body">
+                  <!-- a compact panel: every row is «what — control on the right», and the wait rides in
+                       the soft option's own row (as the fields do in «Остановка»), so the panel is 40 px
+                       lower and the chosen row stays in sight above it -->
+                  <div class="group">
+                    <div class="opts" role="radiogroup" aria-label="Способ">
+                      <div class="opt-row"><button class="opt" role="radio" data-model="k.method" data-value="soft">Мягко, затем принудительно</button><label class="field field--md" title="Сколько ждать, прежде чем завершить принудительно"><input data-num="killWait" inputmode="numeric" aria-label="Ждать перед принудительным завершением, с"><span class="field__affix">с</span></label></div>
+                      <div class="opt-row"><button class="opt" role="radio" data-model="k.method" data-value="force">Сразу принудительно</button></div>
+                    </div>
+                    <div class="row row--switch">
+                      <span class="row__title">Вместе с дочерними</span>
+                      <button class="toggle" role="switch" data-model="k.tree" aria-label="Вместе с дочерними"></button>
+                    </div>
+                    <div class="row row--switch">
+                      <span class="row__title" id="l-kwhen">Когда</span>
+                      <div class="bank bank--w176" role="radiogroup" aria-labelledby="l-kwhen">
+                        <button role="radio" data-model="k.when" data-value="now"><span>Сейчас</span></button>
+                        <button role="radio" data-model="k.when" data-value="after"><span>Через</span></button>
+                        <button role="radio" data-model="k.when" data-value="at"><span>В</span></button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="deck">
+                  <div class="display">
+                    <div class="display__set" id="killSet" hidden>
+                      <label class="field field--time" id="kAfterField"><input data-time="killAfter" aria-label="Через, чч:мм:сс"></label>
+                      <label class="field field--clock" id="kAtField"><input data-clock="killAt" aria-label="В, чч:мм"></label>
+                      <span class="display__text" id="killAt"></span>
+                    </div>
+                    <p class="display__text" id="killWhat"></p>
+                    <p class="display__text" id="killHow"></p>
+                  </div>
+                  <button class="primary" id="killKey">
+                    <span class="primary__label"><span class="primary__text" id="killKeyText">Завершить</span><span class="primary__hint" id="killKeyHint">удерживать</span></span>
+                    <span class="well"><svg class="well__ring" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26.5" pathLength="100"/></svg><span class="rkey rkey--accent"><svg class="icon" id="killGlyph"><use href="#i-close"/></svg></span></span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <footer class="strip" id="strip" aria-label="Задачи на других вкладках"></footer>
+
+          <!-- ======================= Настройки ======================= -->
+          <section class="settings" id="settings" data-state="closed" aria-label="Настройки">
+            <div class="settings__head">
+              <h2>Настройки</h2>
+              <button class="ibtn" id="settingsClose" aria-label="Закрыть настройки"><svg class="icon"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="settings__body">
+              <h3 class="legend">Интерфейс</h3>
+              <div class="srow"><span>Тема</span>
+                <div class="bank" role="radiogroup" aria-label="Тема">
+                  <button role="radio" data-model="s.theme" data-value="system"><span>Системная</span></button>
+                  <button role="radio" data-model="s.theme" data-value="light"><span>Светлая</span></button>
+                  <button role="radio" data-model="s.theme" data-value="dark"><span>Тёмная</span></button>
+                </div>
+              </div>
+              <div class="srow"><span>Язык</span>
+                <div class="bank" role="radiogroup" aria-label="Язык">
+                  <button role="radio" data-model="s.lang" data-value="system"><span>Системный</span></button>
+                  <button role="radio" data-model="s.lang" data-value="ru"><span>Русский</span></button>
+                  <button role="radio" data-model="s.lang" data-value="en"><span>English</span></button>
+                </div>
+              </div>
+              <h3 class="legend">Окно</h3>
+              <div class="srow"><span>Поверх всех окон</span><button class="toggle" role="switch" data-model="s.onTop" aria-label="Поверх всех окон"></button></div>
+              <div class="srow"><span>Приглушать мини-плашку</span><button class="toggle" role="switch" data-model="s.dimMini" aria-label="Приглушать мини-плашку"></button></div>
+              <div class="srow"><span>Кнопка ✕</span>
+                <div class="bank bank--2" role="radiogroup" aria-label="Кнопка закрытия">
+                  <button role="radio" data-model="s.close" data-value="tray"><span>В трей</span></button>
+                  <button role="radio" data-model="s.close" data-value="exit"><span>Выход</span></button>
+                </div>
+              </div>
+              <h3 class="legend">Запуск</h3>
+              <div class="srow"><span>Запускать вместе с Windows</span><button class="toggle" role="switch" data-model="s.autostart" aria-label="Запускать вместе с Windows"></button></div>
+              <h3 class="legend">Горячие клавиши</h3>
+              <div class="srow"><span>Старт/стоп кликера</span><button class="hk" data-hk="0">F6</button></div>
+              <div class="srow"><span>Запомнить позицию курсора</span><button class="hk" data-hk="1">F7</button></div>
+              <div class="srow"><span>Мини-режим</span><button class="hk" data-hk="2">F8</button></div>
+              <div class="srow"><span>Завершить активное окно</span><button class="hk" data-hk="3">Ctrl+Alt+F4</button></div>
+              <h3 class="legend">Права</h3>
+              <button class="pkey"><svg class="icon"><use href="#i-shield"/></svg>Перезапустить от администратора</button>
+              <p class="settings__note">Нужно, чтобы кликать по окнам и завершать процессы, запущенные от администратора.</p>
+              <h3 class="legend">Данные</h3>
+              <div class="settings__keys">
+                <button class="pkey" id="resetKey" aria-describedby="resetNote"><svg class="hold" aria-hidden="true"><rect pathLength="100"/></svg><svg class="icon"><use href="#i-reset"/></svg><span>Сброс</span></button>
+                <button class="pkey"><svg class="icon"><use href="#i-export"/></svg>Экспорт</button>
+                <button class="pkey"><svg class="icon"><use href="#i-import"/></svg>Импорт</button>
+              </div>
+              <p class="settings__note" id="resetNote">Сброс — удерживать: вернёт все настройки к исходным.</p>
+            </div>
+          </section>
+        </div>
+
+        <div class="win__mini" id="winMini"></div>
+      </div>
+    </div>
+    <figcaption>Главное окно · <span class="num">380 × 620</span></figcaption>
+  </figure>
+
+  <div class="exhibits__side">
+    <figure class="exhibit">
+      <div id="miniExhibit"></div>
+      <figcaption>Мини-плашка · <span class="num">300 × 52</span></figcaption>
+    </figure>
+    <figure class="exhibit">
+      <div class="warn" id="warn" role="alertdialog" aria-label="Предупреждение о выключении">
+        <div class="warn__top">
+          <div class="warn__dial">
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <g id="warnTicks"></g>
+              <circle class="dial__arc" id="warnArc" cx="32" cy="32" r="24" pathLength="1000" transform="rotate(-90 32 32)"/>
+              <line class="dial__hand" id="warnHand" x1="32" y1="37" x2="32" y2="4"/>
+              <circle class="dial__hub" cx="32" cy="32" r="2.5"/>
+            </svg>
+          </div>
+          <div class="warn__body">
+            <p class="warn__title" id="warnTitle">Выключение через</p>
+            <p class="warn__time num" id="warnTime">0:30</p>
+          </div>
+        </div>
+        <div class="warn__keys">
+          <button class="pkey pkey--lg pkey--ink" id="warnCancel"><svg class="icon"><use href="#i-close"/></svg>Отмена</button>
+          <button class="pkey pkey--lg" id="warnPlus"><svg class="icon"><use href="#i-timer"/></svg>+10 мин</button>
+        </div>
+      </div>
+      <figcaption>Предупреждение за <span class="num">30</span>&nbsp;с, поверх всех окон</figcaption>
+    </figure>
+  </div>
+</main>
+
+<template id="miniTpl">
+  <div class="mini">
+    <span class="mini__grip" aria-hidden="true"></span>
+    <i class="led" data-mini-led></i>
+    <div class="mini__read">
+      <span class="legend mini__legend" data-mini-legend>Кликер</span>
+      <span class="mini__value" data-mini-value></span>
+    </div>
+    <button class="rkey" data-mini-key aria-label="Старт кликера" title="Старт кликера · F6"><svg class="glyph"><use href="#g-click"/></svg></button>
+    <button class="ibtn" data-mini-expand aria-label="Развернуть" title="Развернуть · F8"><svg class="icon"><use href="#i-expand"/></svg></button>
+  </div>
+</template>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const root = document.documentElement;
+const reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+const EASE = 'cubic-bezier(.2, .8, .2, 1)';
+const NB = ' ';
+const now = () => performance.now();
+
+/* ------------------------------------------------------------------
+   Formatting (Russian: comma decimals, no-break space groups)
+   ------------------------------------------------------------------ */
+const pad = n => String(n).padStart(2, '0');
+const hms = s => { s = Math.max(0, Math.floor(s)); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
+const group = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, NB);
+const dec = (x, d = 1) => String(+(+x).toFixed(d)).replace('.', ',');
+const plural = (n, f) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? f[2] : b > 1 && b < 5 ? f[1] : b === 1 ? f[0] : f[2]; };
+const CLICKS = ['клик', 'клика', 'кликов'];
+const PROCS_W = ['процесс', 'процесса', 'процессов'];
+const mem = mb => mb >= 1024 ? `${dec(mb / 1024)}${NB}ГБ` : `${Math.round(mb)}${NB}МБ`;
+const clock = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const num = t => `<span class="num">${t}</span>`;
+const dayWord = d => { const t = new Date(); t.setHours(0, 0, 0, 0); const x = new Date(d); x.setHours(0, 0, 0, 0); const diff = Math.round((x - t) / 864e5); return diff === 0 ? 'сегодня' : diff === 1 ? 'завтра' : x.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }); };
+const parseHMS = str => { const p = String(str).split(/\D+/).filter(Boolean).map(Number); if (!p.length) return null; while (p.length < 3) p.unshift(0); const [h, m, s] = p.slice(-3); return h * 3600 + m * 60 + s; };
+const parseHM = str => { const p = String(str).split(/\D+/).filter(Boolean).map(Number); if (!p.length || p[0] > 23 || (p[1] ?? 0) > 59) return null; return [p[0], p[1] ?? 0]; };
+const nextAt = ([h, m]) => { const d = new Date(); d.setHours(h, m, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); return d; };
+const setText = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
+const setHTML = (el, h) => { if (el && el._h !== h) { el._h = h; el.innerHTML = h; } };
+
+/* A double-click must never undo itself. Keys that change state ignore the second click of a
+   multi-click (keyboard activation has detail 0, so Enter, Space and F6 always work), and a deck
+   that has just appeared under the pointer stays inert for 400 ms — the travel of a real key. */
+const once = fn => e => { if (e.detail > 1) return; fn(e); };
+function settle(el, then) {
+  el.inert = true; clearTimeout(el._settle);
+  el._settle = setTimeout(() => { el.inert = false; then?.(); }, 400);
+}
+
+/* ------------------------------------------------------------------
+   Model: choices (data-model) and values
+   ------------------------------------------------------------------ */
+const M = {
+  'c.target': 'cursor', 'c.btn': 'left', 'c.type': 'single', 'c.ivUnit': 'ms', 'c.jitUnit': 'ms', 'c.stop': 'manual', 'c.pauseMove': true,
+  'p.action': 'shutdown', 'p.force': false, 'p.when': 'after', 'p.awake': 'off',
+  'k.method': 'soft', 'k.tree': false, 'k.when': 'now',
+  's.theme': 'system', 's.lang': 'system', 's.onTop': true, 's.dimMini': true, 's.close': 'tray', 's.autostart': false,
+};
+const V = { interval: 100, jitter: 15, posJitter: 0, x: 1280, y: 720, stopTime: 600, stopClicks: 500, hold: 10, delay: 0, resume: 2, powerAfter: 3600, powerAt: [23, 30], killWait: 5, killAfter: 1800, killAt: [23, 30] };
+const ACTIONS = { shutdown: ['Выключение', 'i-power'], restart: ['Перезагрузка', 'i-restart'], sleep: ['Сон', 'i-moon'], hibernate: ['Гибернация', 'i-snow'], lock: ['Блокировка', 'i-lock'], logout: ['Выход', 'i-signout'] };
+const PROCS = [
+  { id: 'chrome', name: 'chrome.exe', n: 24, mb: 1843, icon: 'p-globe', live: true },
+  { id: 'telegram', name: 'Telegram.exe', n: 1, pid: 12480, mb: 212, icon: 'p-chat' },
+  { id: 'discord', name: 'Discord.exe', n: 5, mb: 640, icon: 'p-headset', live: true },
+  { id: 'steam', name: 'steam.exe', n: 3, mb: 310, icon: 'p-gamepad' },
+  { id: 'roblox', name: 'RobloxPlayerBeta.exe', n: 1, pid: 9316, mb: 1126, icon: 'p-cube', title: 'Roblox' },
+  { id: 'notepad', name: 'notepad.exe', n: 1, pid: 21044, mb: 14, icon: 'p-note' },
+  { id: 'explorer', name: 'explorer.exe', n: 1, pid: 6120, mb: 98, icon: 'p-folder', warn: 'Оболочка Windows перезапустится' },
+];
+const UI = { tab: 'clicker', selected: null, sort: null, query: '', picking: null, mini: false, themePref: 'system', recording: null };
+
+/* Numeric fields: limits, step, unit awareness */
+const NUM = {
+  interval: { min: 1, max: 36e5, unit: 'c.ivUnit' },
+  jitter: { min: 0, max: 6e5, unit: 'c.jitUnit' },
+  posJitter: { min: 0, max: 50, step: 1 },
+  x: { min: -32768, max: 32767, step: 1 }, y: { min: -32768, max: 32767, step: 1 },
+  stopClicks: { min: 1, max: 9999999, step: 10 },
+  hold: { min: 0, max: 500, step: 5 }, delay: { min: 0, max: 10, step: 1 }, resume: { min: 1, max: 60, step: 1 },
+  killWait: { min: 1, max: 60, step: 1 },
+};
+const numShow = (k, v) => NUM[k].unit && M[NUM[k].unit] === 's' ? dec(v / 1000, 3) : String(v);
+const numRead = (k, str) => {
+  const v = parseFloat(String(str).replace(',', '.').replace(/[^\d.-]/g, ''));
+  if (!isFinite(v)) return null;
+  const ms = NUM[k].unit && M[NUM[k].unit] === 's' ? v * 1000 : v;
+  return Math.min(NUM[k].max, Math.max(NUM[k].min, Math.round(ms)));
+};
+
+function renderFields() {
+  for (const el of $$('[data-num], [data-time], [data-clock]')) if (document.activeElement !== el) showField(el);
+  renderRateHint();
+}
+function renderRateHint() {
+  const r = 1000 / V.interval; let n, w;
+  if (r >= 10) { n = Math.round(r); w = plural(n, CLICKS); }
+  else { const v = +r.toFixed(1); n = v; w = Number.isInteger(v) ? plural(v, CLICKS) : 'клика'; }
+  setHTML($('#rateHint'), `≈${NB}${num(n >= 10 ? group(n) : dec(n))}${NB}${w}/с`);
+}
+function showField(el) {
+  if (el.dataset.num) el.value = numShow(el.dataset.num, V[el.dataset.num]);
+  if (el.dataset.time) el.value = hms(V[el.dataset.time]);
+  if (el.dataset.clock) el.value = V[el.dataset.clock].map(pad).join(':');
+}
+function commitField(el) {
+  if (el.dataset.num) { const v = numRead(el.dataset.num, el.value); if (v !== null) V[el.dataset.num] = v; }
+  if (el.dataset.time) { const v = parseHMS(el.value); if (v !== null) V[el.dataset.time] = Math.min(v, 359999); }
+  if (el.dataset.clock) { const v = parseHM(el.value); if (v) V[el.dataset.clock] = v; }
+  showField(el); renderFields(); renderAll();
+}
+function stepField(el, dir, big) {
+  if (el.dataset.num) {
+    const k = el.dataset.num, cfg = NUM[k];
+    const step = cfg.unit ? (M[cfg.unit] === 's' ? 100 : 10) : cfg.step;
+    V[k] = Math.min(cfg.max, Math.max(cfg.min, (numRead(k, el.value) ?? V[k]) + dir * step * (big ? 10 : 1)));
+    el.value = numShow(k, V[k]);
+  } else if (el.dataset.time) {
+    const pos = el.selectionStart ?? 0, unit = pos <= 2 ? 3600 : pos <= 5 ? 60 : 1;
+    V[el.dataset.time] = Math.min(359999, Math.max(0, (parseHMS(el.value) ?? 0) + dir * unit));
+    el.value = hms(V[el.dataset.time]); el.setSelectionRange(pos, pos);
+  } else if (el.dataset.clock) {
+    const pos = el.selectionStart ?? 0; let [h, m] = parseHM(el.value) || V[el.dataset.clock];
+    if (pos <= 2) h = (h + dir + 24) % 24; else m = (m + dir + 60) % 60;
+    V[el.dataset.clock] = [h, m]; el.value = `${pad(h)}:${pad(m)}`; el.setSelectionRange(pos, pos);
+  }
+  renderRateHint(); renderAll();
+}
+document.addEventListener('keydown', e => {
+  const el = e.target;
+  if (!el.matches?.('[data-num], [data-time], [data-clock]')) return;
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); stepField(el, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey); }
+  if (e.key === 'Enter') commitField(el);
+});
+document.addEventListener('wheel', e => {
+  const el = e.target.closest?.('.field')?.querySelector('[data-num], [data-time], [data-clock]');
+  if (!el || document.activeElement !== el) return;
+  e.preventDefault(); stepField(el, e.deltaY < 0 ? 1 : -1, e.shiftKey);
+}, { passive: false });
+document.addEventListener('focusout', e => { if (e.target.matches?.('[data-num], [data-time], [data-clock]')) commitField(e.target); });
+
+/* ------------------------------------------------------------------
+   Model binding: banks, radios, toggles
+   ------------------------------------------------------------------ */
+function renderModel() {
+  for (const el of $$('[data-model]')) {
+    const v = M[el.dataset.model];
+    el.setAttribute('aria-checked', String(el.classList.contains('toggle') ? !!v : v === el.dataset.value));
+  }
+}
+const onModel = {
+  'c.target': () => { setReveal($('#pointReveal'), M['c.target'] === 'point'); updateScrollFade(); },
+  'c.ivUnit': renderFields, 'c.jitUnit': renderFields,
+  's.theme': (v, origin) => { UI.themePref = v; applyTheme(origin); },
+  's.onTop': () => $('#pinBtn').setAttribute('aria-pressed', String(M['s.onTop'])),
+  's.close': () => $('#closeBtn').title = M['s.close'] === 'tray' ? 'Закрыть: свернуть в трей' : 'Закрыть: выйти из AFKit',
+};
+function setModel(key, val, origin) {
+  if (M[key] === val) return;
+  M[key] = val; renderModel(); onModel[key]?.(val, origin); renderAll();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-model]');
+  if (!t || t.disabled) return;
+  setModel(t.dataset.model, t.classList.contains('toggle') ? !M[t.dataset.model] : t.dataset.value, t);
+});
+document.addEventListener('focusin', e => {
+  const o = e.target.closest?.('.opt-row')?.querySelector('.opt');
+  if (o && e.target.matches('input')) setModel(o.dataset.model, o.dataset.value);
+});
+function setReveal(el, open) { el.classList.toggle('is-open', open); el.inert = !open; }
+
+/* ------------------------------------------------------------------
+   Theme: reviewer switch + app setting, circular reveal
+   ------------------------------------------------------------------ */
+const resolvedTheme = () => UI.themePref === 'system' ? (darkMQ.matches ? 'dark' : 'light') : UI.themePref;
+function syncThemeControls() {
+  const t = root.dataset.theme;
+  for (const b of $$('[data-review-theme]')) b.setAttribute('aria-checked', String(b.dataset.reviewTheme === t));
+}
+function applyTheme(origin) {
+  const next = resolvedTheme();
+  if (root.dataset.theme === next) return syncThemeControls();
+  const update = () => { root.dataset.theme = next; syncThemeControls(); };
+  if (!document.startViewTransition) {
+    root.classList.add('theme-fade'); update();
+    return setTimeout(() => root.classList.remove('theme-fade'), 300);
+  }
+  if (reduceMQ.matches) return document.startViewTransition(update);
+  const r = origin?.getBoundingClientRect?.() ?? { left: innerWidth / 2, top: 0, width: 0, height: 0 };
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  root.classList.add('vt-reveal');
+  const vt = document.startViewTransition(update);
+  vt.ready.then(() => root.animate(
+    { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] },
+    { duration: 420, easing: EASE, pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+  vt.finished.finally(() => root.classList.remove('vt-reveal'));
+}
+for (const b of $$('[data-review-theme]')) b.addEventListener('click', () => { M['s.theme'] = b.dataset.reviewTheme; renderModel(); UI.themePref = b.dataset.reviewTheme; applyTheme(b); });
+darkMQ.addEventListener('change', () => { if (UI.themePref === 'system') applyTheme(); });
+
+/* ------------------------------------------------------------------
+   Tabs: pressed key + 8 px shift with fade (180 ms)
+   ------------------------------------------------------------------ */
+const TAB_ORDER = ['clicker', 'power', 'proc'];
+function showTab(id, focus) {
+  if (id === UI.tab) return;
+  const dir = TAB_ORDER.indexOf(id) > TAB_ORDER.indexOf(UI.tab) ? 1 : -1;
+  $(`#pane-${UI.tab}`).hidden = true;
+  UI.tab = id;
+  const pane = $(`#pane-${id}`); pane.hidden = false;
+  for (const t of $$('[role="tab"]')) { const on = t.dataset.tab === id; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); }
+  pane.animate([{ opacity: 0, transform: `translateX(${reduceMQ.matches ? 0 : dir * 8}px)` }, { opacity: 1, transform: 'none' }], { duration: 180, easing: EASE });
+  if (id !== 'proc') stopAim();
+  renderAll(); updateScrollFade();
+}
+for (const t of $$('[role="tab"]')) {
+  t.addEventListener('click', () => showTab(t.dataset.tab));
+  t.addEventListener('keydown', e => {
+    const i = TAB_ORDER.indexOf(UI.tab), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (d) { e.preventDefault(); showTab(TAB_ORDER[(i + d + 3) % 3], true); }
+  });
+}
+function updateScrollFade() {
+  for (const s of $$('.pane__scroll')) {
+    s.classList.toggle('fade-t', s.scrollTop > 2);
+    s.classList.toggle('fade-b', s.scrollTop + s.clientHeight < s.scrollHeight - 2);
+  }
+}
+for (const s of $$('.pane__scroll')) s.addEventListener('scroll', updateScrollFade, { passive: true });
+for (const r of $$('.reveal')) r.addEventListener('transitionend', updateScrollFade);
+
+/* ------------------------------------------------------------------
+   Clicker engine (simulated): interval ± random offset, limits, pause
+   ------------------------------------------------------------------ */
+const C = { phase: 'idle', clicks: 0, startAt: 0, nextAt: 0, hist: [], delayEnd: 0, lastMove: -1e9, rate: null, rateAt: 0, lastPulse: 0 };
+function clickerToggle() { C.phase === 'idle' ? clickerStart() : clickerStop(); }
+function clickerStart() {
+  C.clicks = 0; C.hist = []; C.rate = null;
+  if (V.delay > 0) { C.phase = 'delay'; C.delayEnd = now() + V.delay * 1000; } else begin(now());
+  renderAll();
+}
+function begin(t) { C.phase = 'run'; C.startAt = t; C.nextAt = t; }
+function clickerStop() { C.phase = 'idle'; C.rate = null; renderAll(); }
+const nextDelay = () => Math.max(1, V.interval + (V.jitter ? (Math.random() * 2 - 1) * V.jitter : 0));
+function clickerFrame(t) {
+  if (C.phase === 'delay' && t >= C.delayEnd) begin(t);
+  if (C.phase !== 'run' && C.phase !== 'held') return;
+  const pausing = M['c.target'] === 'point' && M['c.pauseMove'] && t - C.lastMove < V.resume * 1000;
+  if (pausing) { C.phase = 'held'; C.nextAt = t + 1; return; }
+  C.phase = 'run';
+  if (t - C.nextAt > 1000) { const miss = Math.floor((t - C.nextAt) / V.interval); C.clicks += miss; C.nextAt += miss * V.interval; }
+  let n = 0;
+  while (C.nextAt <= t && n < 4000) {
+    C.clicks++; n++; C.hist.push(C.nextAt); C.nextAt += nextDelay();
+    if (M['c.stop'] === 'clicks' && C.clicks >= V.stopClicks) { clickerStop(); return; }
+  }
+  if (M['c.stop'] === 'time' && t - C.startAt >= V.stopTime * 1000) { clickerStop(); return; }
+  while (C.hist.length && C.hist[0] < t - 2000) C.hist.shift();
+  if (t - C.rateAt > 500) { const win = Math.min(2000, t - C.startAt); C.rate = win > 300 ? C.hist.length / (win / 1000) : null; C.rateAt = t; }
+  if (n && V.interval >= 250 && !reduceMQ.matches) pulseClickerLeds();
+}
+/* The pulse is a short dip on each click; between clicks the lamp stays fully lit. */
+function pulseClickerLeds() {
+  const d = Math.min(220, V.interval * .8);
+  for (const el of $$('[data-clk-led]')) { el._pulse?.cancel(); el._pulse = el.animate([{ opacity: .45 }, { opacity: 1 }], { duration: d, easing: 'ease-out' }); }
+}
+document.addEventListener('pointermove', e => { C.lastMove = now(); UI.screen = [e.screenX, e.screenY]; }, { passive: true });
+$('#clkKey').addEventListener('click', once(clickerToggle));
+
+function clickerLedState() {
+  if (C.phase === 'delay' || C.phase === 'held') return 'blink';
+  if (C.phase === 'run') return V.interval >= 250 && !reduceMQ.matches ? 'pulse' : 'on';
+  return 'off';
+}
+function renderClicker(t) {
+  const running = C.phase !== 'idle';
+  const status = { idle: 'Остановлен', delay: `Старт через ${Math.max(1, Math.ceil((C.delayEnd - t) / 1000))}…`, run: 'Работает', held: 'Пауза: двигается мышь' }[C.phase];
+  setText($('#clkStatus'), status);
+  const elapsed = C.phase === 'run' || C.phase === 'held' ? (t - C.startAt) / 1000 : C.phase === 'idle' ? C.lastElapsed ?? 0 : 0;
+  if (C.phase === 'run' || C.phase === 'held') C.lastElapsed = elapsed;
+  if (C.phase === 'delay') C.lastElapsed = 0;
+  let aux = '';
+  if (running && C.phase !== 'delay') {
+    if (M['c.stop'] === 'time') aux = `осталось ${num(hms(V.stopTime - elapsed))}`;
+    if (M['c.stop'] === 'clicks') { const left = Math.max(0, V.stopClicks - C.clicks); aux = `${plural(left, ['остался', 'осталось', 'осталось'])} ${num(group(left))}${NB}${plural(left, CLICKS)}`; }
+  }
+  setHTML($('#clkAux'), aux);
+  $('#clkDisplay').classList.toggle('is-idle', C.phase === 'idle');
+  setText($('#roClicks'), C.clicks < 1e6 ? group(C.clicks) : `${dec(C.clicks / 1e6)}${NB}млн`);
+  setText($('#roTime'), hms(elapsed));
+  setText($('#roRate'), C.phase === 'run' && C.rate !== null ? (C.rate >= 100 ? group(C.rate) : dec(C.rate)) : '—');
+  setText($('#clkKeyText'), running ? 'Стоп' : 'Старт');
+  const key = $('#clkKey');
+  key.classList.toggle('is-latched', running);
+  key.setAttribute('aria-pressed', String(running));
+  key.querySelector('use').setAttribute('href', running ? '#g-stop' : '#g-play');
+}
+/* «Пауза при движении мыши» works only «В точке» (spec §5): say so, and grey out what does not apply */
+function renderClickerOpts() {
+  const point = M['c.target'] === 'point';
+  $('[data-model="c.pauseMove"]').disabled = !point;
+  $('#pauseRow').classList.toggle('is-off', !point);
+  $('[data-num="resume"]').disabled = !point || !M['c.pauseMove'];
+}
+
+/* Point picking: «Выбрать» and F7 */
+function startPick(kind, btn) {
+  UI.picking = kind; document.body.classList.add('is-picking'); btn?.setAttribute('aria-pressed', 'true');
+  if (kind === 'point') setHTML($('#pointHint'), 'Кликните в нужной точке · <kbd class="kbd">Esc</kbd> — отмена');
+  if (kind === 'aim') { setReveal($('#aimReveal'), true); $('#plist').classList.add('is-aiming'); }
+}
+function stopPick() {
+  if (!UI.picking) return;
+  UI.picking = null; document.body.classList.remove('is-picking');
+  $('#pickBtn').setAttribute('aria-pressed', 'false'); $('#aimBtn').setAttribute('aria-pressed', 'false');
+  setHTML($('#pointHint'), '<kbd class="kbd">F7</kbd> — запомнить позицию курсора');
+  setReveal($('#aimReveal'), false); $('#plist').classList.remove('is-aiming');
+}
+const stopAim = () => { if (UI.picking === 'aim') stopPick(); };
+function rememberPoint(sx, sy) {
+  V.x = Math.round(sx * devicePixelRatio); V.y = Math.round(sy * devicePixelRatio);
+  if (M['c.target'] !== 'point') setModel('c.target', 'point'); else renderFields();
+  renderFields();
+}
+$('#pickBtn').addEventListener('click', e => { e.stopPropagation(); if (e.detail > 1) return; UI.picking === 'point' ? stopPick() : startPick('point', $('#pickBtn')); });
+$('#aimBtn').addEventListener('click', e => { e.stopPropagation(); if (e.detail > 1) return; UI.picking === 'aim' ? stopPick() : startPick('aim', $('#aimBtn')); });
+const swallowClick = () => document.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+document.addEventListener('pointerdown', e => {
+  if (!UI.picking || e.target.closest('#pickBtn, #aimBtn')) return;
+  const kind = UI.picking;
+  if (kind === 'point') { e.preventDefault(); swallowClick(); rememberPoint(e.screenX, e.screenY); stopPick(); }
+  if (kind === 'aim') { const row = e.target.closest('.prow'); stopPick(); if (row) { e.preventDefault(); swallowClick(); selectProc(row.dataset.id); } }
+}, true);
+
+/* Preset save feedback */
+$('#presetSave').addEventListener('click', () => {
+  const b = $('#presetSave'); b.classList.add('is-latched'); b.querySelector('use').setAttribute('href', '#i-check'); b.title = 'Сохранено';
+  setTimeout(() => { b.classList.remove('is-latched'); b.querySelector('use').setAttribute('href', '#i-save'); b.title = 'Сохранить пресет'; }, 1400);
+});
+/* Scroll only the box itself (never the page around the mockup): bring el's bottom into view,
+   plus padBottom, but never push el's top out. */
+function scrollWithin(box, el, padBottom = 0) {
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const down = Math.min(r.bottom + padBottom - b.bottom, r.top - b.top), up = r.top - b.top;
+  const d = down > 0 ? down : up < 0 ? up : 0;
+  if (d) box.scrollBy({ top: d, behavior: reduceMQ.matches ? 'auto' : 'smooth' });
+}
+const showMore = () => scrollWithin($('#pane-clicker .pane__scroll'), $('#moreBtn').closest('.group'), 24);   /* clear of the 24 px fade */
+$('#moreBtn').addEventListener('click', () => {
+  const b = $('#moreBtn'), open = b.getAttribute('aria-expanded') !== 'true';
+  b.setAttribute('aria-expanded', String(open)); setReveal($('#moreReveal'), open);
+  if (open && reduceMQ.matches) requestAnimationFrame(showMore);
+});
+/* once the section has unfolded, roll the pane up so the new rows are in view */
+$('#moreReveal').addEventListener('transitionend', e => { if (e.target === e.currentTarget && e.currentTarget.classList.contains('is-open')) showMore(); });
+
+/* ------------------------------------------------------------------
+   Power timer: arm, pause, +10 min, cancel; clock dial
+   ------------------------------------------------------------------ */
+const P = { armed: false, paused: false, endAt: 0, total: 1, remain: 0, fired: 0, endDate: null };
+const NS = 'http://www.w3.org/2000/svg';
+function buildTicks(g, c, n, r2, rMaj, rMin) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2, s = Math.sin(a), co = Math.cos(a), major = i % 5 === 0, r1 = major ? rMaj : rMin;
+    const l = document.createElementNS(NS, 'line');
+    l.setAttribute('x1', (c + r1 * s).toFixed(2)); l.setAttribute('y1', (c - r1 * co).toFixed(2));
+    l.setAttribute('x2', (c + r2 * s).toFixed(2)); l.setAttribute('y2', (c - r2 * co).toFixed(2));
+    l.setAttribute('class', major ? 'tick tick--major' : 'tick'); g.appendChild(l); out.push(l);
+  }
+  return out;
+}
+const dialTicks = buildTicks($('#dialTicks'), 140, 60, 139, 127, 131);
+const warnTicks = buildTicks($('#warnTicks'), 32, 60, 31, 27, 29);
+
+function makeRoller(el) {
+  let cur = '', slots = [];
+  return (text, dir) => {
+    if (text === cur) return;
+    if (text.length !== cur.length) {
+      el.textContent = ''; slots = [];
+      for (const ch of text) { const s = document.createElement('span'); s.className = ch === ':' ? 'roll roll--colon' : 'roll'; s.innerHTML = `<span class="roll__d">${ch}</span>`; el.appendChild(s); slots.push(s); }
+      cur = text; return;
+    }
+    [...text].forEach((ch, i) => {
+      if (ch === cur[i]) return;
+      const slot = slots[i], old = slot.lastElementChild, neu = document.createElement('span');
+      neu.className = 'roll__d'; neu.textContent = ch; slot.appendChild(neu);
+      const d = reduceMQ.matches ? 0 : 100 * (dir < 0 ? 1 : -1);
+      old.animate([{ transform: 'translate(-50%, 0)', opacity: 1 }, { transform: `translate(-50%, ${d}%)`, opacity: 0 }], { duration: 240, easing: EASE, fill: 'forwards' }).onfinish = () => old.remove();
+      neu.animate([{ transform: `translate(-50%, ${-d}%)`, opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: 240, easing: EASE });
+    });
+    cur = text;
+  };
+}
+const roll = makeRoller($('#roller'));
+let rollPrev = null;
+
+/* «В 23:30» rounds up, so the dial never promises 23:29 */
+function powerSeconds() { return M['p.when'] === 'after' ? V.powerAfter : Math.ceil((nextAt(V.powerAt) - new Date()) / 1000); }
+function arm() {
+  const s = powerSeconds(); if (s < 1) return;
+  Object.assign(P, { armed: true, paused: false, total: s, endAt: now() + s * 1000, fired: 0 });
+  rollPrev = null; renderAll();
+  settle($('#armedDeck'), () => $('#pauseKey').focus({ preventScroll: true }));
+}
+function disarm() { P.armed = false; P.paused = false; renderAll(); }
+$('#armKey').addEventListener('click', once(arm));
+$('#cancelKey').addEventListener('click', once(() => { disarm(); settle($('#powerDeck'), () => $('#armKey').focus({ preventScroll: true })); }));
+$('#pauseKey').addEventListener('click', once(() => {
+  if (!P.armed || P.fired) return;
+  if (P.paused) { P.endAt = now() + P.remain; P.paused = false; } else { P.remain = P.endAt - now(); P.paused = true; }
+  renderAll();
+}));
+$('#plusKey').addEventListener('click', () => {
+  if (!P.armed || P.fired) return;
+  if (P.paused) P.remain += 6e5; else P.endAt += 6e5;
+  P.total += 600; renderAll();
+});
+for (const c of $$('[data-chip]')) c.addEventListener('click', () => { V.powerAfter = +c.dataset.chip; renderFields(); renderAll(); });
+
+function powerRemainMs(t) { return P.paused ? P.remain : P.endAt - t; }
+function powerFrame(t) {
+  if (!P.armed) return;
+  let rem = powerRemainMs(t);
+  if (rem <= 0 && !P.fired) { P.fired = t; rem = 0; }
+  if (P.fired && t - P.fired > 3000) { disarm(); return; }
+  const frac = Math.max(0, Math.min(1, rem / (P.total * 1000)));
+  $('#dialArc').style.strokeDasharray = `${(frac * 1000).toFixed(1)} 1000`;
+  const lit = Math.ceil(frac * 60 - 1e-6);
+  dialTicks.forEach((tk, i) => tk.classList.toggle('is-past', i >= lit));
+  const elapsedS = P.total - rem / 1000;
+  const ang = reduceMQ.matches ? Math.floor(elapsedS) % 60 * 6 : (elapsedS % 60) * 6;
+  $('#dialHand').setAttribute('transform', `rotate(${ang.toFixed(2)} 140 140)`);
+  const secs = Math.ceil(rem / 1000), text = hms(secs);
+  roll(text, rollPrev === null ? -1 : secs > rollPrev ? 1 : -1); rollPrev = secs;
+  const [name] = ACTIONS[M['p.action']];
+  P.endDate = new Date(Date.now() + rem);
+  setText($('#dialState'), P.fired ? 'Сработал' : P.paused ? 'На паузе' : 'Заведён');
+  $('#dialLed').dataset.led = P.paused ? 'blink' : 'on';
+  setHTML($('#dialCaption'), P.fired ? `${name}…` : P.paused ? `${name} на паузе` : `${name} ${dayWord(P.endDate) === 'сегодня' ? '' : dayWord(P.endDate) + ' '}в ${num(clock(P.endDate))}`);
+}
+function renderPower() {
+  const armed = P.armed;
+  $('#powerSetup').hidden = armed; $('#powerDeck').hidden = armed;
+  $('#powerArmed').hidden = !armed; $('#armedDeck').hidden = !armed;
+  $('#powerArmed').classList.toggle('is-paused', P.paused);
+  const pk = $('#pauseKey'); pk.setAttribute('aria-pressed', String(P.paused));
+  pk.querySelector('use').setAttribute('href', P.paused ? '#i-play' : '#i-pause'); setText(pk.querySelector('span'), P.paused ? 'Продолжить' : 'Пауза');
+  const forceable = ['shutdown', 'restart', 'logout'].includes(M['p.action']);
+  const tg = $('[data-model="p.force"]'); tg.disabled = !forceable;
+  $('#forceRow').classList.toggle('is-off', !forceable);
+  setText($('#forceDesc'), forceable ? 'закрыть программы без сохранения' : 'только для выключения, перезагрузки и выхода');
+  const after = M['p.when'] === 'after';
+  $('#pAfterField').hidden = !after; setReveal($('#pChips'), after);   /* the quick chips fold away, the rows below glide up */
+  $('#pAtField').hidden = after;
+  for (const c of $$('[data-chip]')) c.setAttribute('aria-pressed', String(+c.dataset.chip === V.powerAfter));
+  const target = after ? new Date(Date.now() + V.powerAfter * 1000) : nextAt(V.powerAt);
+  const when = `${dayWord(target)} в ${num(clock(target))}`;
+  setHTML($('#powerSummary'), `<b>${ACTIONS[M['p.action']][0]}</b> ${when}${M['p.force'] && forceable ? ', принудительно' : ''}`);
+}
+
+/* ------------------------------------------------------------------
+   Processes: list, search, sort, aim, action sheet, kill timers
+   ------------------------------------------------------------------ */
+let kills = [{ id: 1, pid: 'roblox', name: 'RobloxPlayerBeta.exe', endAt: now() + 45 * 60e3 }];
+let killSeq = 2;
+function renderList() {
+  const q = UI.query.trim().toLowerCase();
+  let rows = PROCS.filter(p => !p.gone && (!q || p.name.toLowerCase().includes(q) || (p.title || '').toLowerCase().includes(q)));
+  if (UI.sort === 'mem') rows = [...rows].sort((a, b) => b.mb - a.mb);
+  if (UI.sort === 'name') rows = [...rows].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+  const list = $('#plist'), sig = rows.map(p => p.id + (p.dying ? '!' : '') + (UI.selected === p.id ? '*' : '')).join();
+  if (list.dataset.sig !== sig) {
+    list.dataset.sig = sig;
+    list.innerHTML = (rows.map(p => `
+    <button class="prow${p.dying ? ' is-gone' : ''}" role="option" data-id="${p.id}" aria-selected="${UI.selected === p.id}">
+      <svg class="icon"><use href="#${p.dying ? 'i-check' : p.icon}"/></svg>
+      <span class="prow__name">${p.dying ? `${p.name} завершён` : p.name}</span>
+      ${p.n > 1 && !p.dying ? `<span class="prow__count num">×${p.n}</span>` : ''}
+      ${p.title && !p.dying ? `<span class="prow__title">${p.title}</span>` : ''}
+      ${p.warn && !p.dying ? `<svg class="icon prow__warn" role="img" aria-label="${p.warn}"><title>${p.warn}</title><use href="#i-warn"/></svg>` : ''}
+      <span class="prow__end"><span class="prow__pid num">${p.n === 1 && !p.dying ? p.pid : ''}</span><span class="prow__mem num" data-mem></span></span>
+    </button>`).join('') || `<p class="empty">Ничего не найдено</p>`) + `<p class="footnote">Системные процессы скрыты: ${num(14)}</p>`;
+  }
+  for (const p of rows) setText(list.querySelector(`[data-id="${p.id}"] [data-mem]`), p.dying ? '' : mem(p.mb));   /* a finished process holds no memory */
+  for (const b of $$('[data-sort]')) b.setAttribute('aria-pressed', String(UI.sort === b.dataset.sort));
+}
+/* a double-click on a row (the habit from Explorer) selects it and keeps it selected */
+$('#plist').addEventListener('click', once(e => { const row = e.target.closest('.prow'); if (row && !UI.picking) selectProc(UI.selected === row.dataset.id ? null : row.dataset.id); }));
+$('#procSearch').addEventListener('input', e => { UI.query = e.target.value; renderList(); });
+for (const b of $$('[data-sort]')) b.addEventListener('click', once(() => { UI.sort = UI.sort === b.dataset.sort ? null : b.dataset.sort; renderList(); }));
+$('#sheetClose').addEventListener('click', () => selectProc(null));
+
+function selectProc(id) {
+  UI.selected = id; renderList(); renderSheet();
+  const list = $('#plist');
+  /* the sheet covers the resting deck and the bottom of the list: keep the chosen row above it */
+  const cover = id ? Math.max(0, $('#sheet').offsetHeight - $('#procDeck').offsetHeight) : 0;
+  list.style.paddingBottom = id ? `${cover + 12}px` : '';
+  list.style.scrollPaddingBottom = id ? `${cover + 8}px` : '';
+  if (id) requestAnimationFrame(() => { const row = list.querySelector(`[data-id="${id}"]`); if (row) scrollWithin(list, row, cover + 8); });
+}
+function renderSheet() {
+  const p = PROCS.find(x => x.id === UI.selected), sheet = $('#sheet');
+  sheet.dataset.state = p ? 'open' : 'closed';
+  if (!p) return;
+  $('#sheetIcon').querySelector('use').setAttribute('href', `#${p.icon}`);
+  setText($('#sheetName'), p.name);
+  setText($('#sheetMeta'), `${p.n > 1 ? `×${p.n}` : `PID${NB}${p.pid}`} · ${mem(p.mb)}`);
+  $('#sheetWarn').hidden = !p.warn;
+  const soft = M['k.method'] === 'soft', when = M['k.when'];   /* the wait field works like those in «Остановка»: focusing it picks «Мягко» */
+  $('#killSet').hidden = when === 'now'; $('#killWhat').hidden = when !== 'now';
+  $('#kAfterField').hidden = when !== 'after'; $('#kAtField').hidden = when !== 'at';
+  /* the display has 178 px: «24 процесса · 1,8 ГБ и дочерние» would not fit, and the memory of the
+     children is unknown anyway, so «и дочерние» takes the place of the figure */
+  setHTML($('#killWhat'), `<b>${p.n}${NB}${plural(p.n, PROCS_W)}</b>${M['k.tree'] ? ' и дочерние' : ` · ${mem(p.mb)}`}`);
+  const at = when === 'after' ? new Date(Date.now() + V.killAfter * 1000) : nextAt(V.killAt);
+  setHTML($('#killAt'), when === 'after' ? `в ${num(clock(at))}` : dayWord(at));
+  /* the glossary terms; the wait itself sits in «Ждать» right above (the longer «мягко, через 5 с —
+     принудительно» is 198 px and would ellipsize) */
+  setText($('#killHow'), soft ? 'мягко, затем принудительно' : 'сразу принудительно');
+  setText($('#killKeyText'), when === 'now' ? 'Завершить' : 'Завести');
+  setText($('#killKeyHint'), when === 'now' ? 'удерживать' : '');
+  $('#killKeyHint').hidden = when !== 'now';
+  $('#killGlyph').querySelector('use').setAttribute('href', when === 'now' ? '#i-close' : '#i-timer');
+}
+
+/* Hold-to-confirm for «Завершить» (0,6 s); «Завести» arms on click */
+(() => {
+  const key = $('#killKey'); let timer = 0, holding = false;
+  const start = () => {
+    if (holding || M['k.when'] !== 'now' || !UI.selected) return;
+    holding = true; key.classList.add('is-holding');
+    timer = setTimeout(() => { holding = false; key.classList.remove('is-holding'); killNow(); }, 600);
+  };
+  const cancel = () => { if (!holding) return; holding = false; clearTimeout(timer); key.classList.remove('is-holding'); };
+  key.addEventListener('pointerdown', e => { if (e.button !== 0) return; try { key.setPointerCapture(e.pointerId); } catch {} start(); });
+  key.addEventListener('pointerup', cancel); key.addEventListener('pointercancel', cancel); key.addEventListener('lostpointercapture', cancel);
+  key.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); M['k.when'] === 'now' ? start() : scheduleKill(); } });
+  key.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') cancel(); });
+  key.addEventListener('click', e => { if (e.detail === 1 && M['k.when'] !== 'now') scheduleKill(); });
+})();
+/* «Сброс» in settings is destructive too: the same 0,6 s hold, the ink line runs round the key */
+(() => {
+  const key = $('#resetKey'), rect = key.querySelector('.hold rect'), label = key.querySelector('span'), use = key.querySelector('.icon use');
+  let timer = 0, holding = false, back = 0;
+  const fit = () => { for (const [k, v] of Object.entries({ x: 1, y: 1, width: key.offsetWidth - 2, height: key.offsetHeight - 2, rx: 5 })) rect.setAttribute(k, v); };
+  const done = () => {
+    holding = false; key.classList.remove('is-holding');
+    label.textContent = 'Сброшено'; use.setAttribute('href', '#i-check'); clearTimeout(back);
+    back = setTimeout(() => { label.textContent = 'Сброс'; use.setAttribute('href', '#i-reset'); }, 1400);
+  };
+  const start = () => { if (holding) return; fit(); holding = true; key.classList.add('is-holding'); timer = setTimeout(done, 600); };
+  const cancel = () => { if (!holding) return; holding = false; clearTimeout(timer); key.classList.remove('is-holding'); };
+  key.addEventListener('pointerdown', e => { if (e.button !== 0) return; try { key.setPointerCapture(e.pointerId); } catch {} start(); });
+  key.addEventListener('pointerup', cancel); key.addEventListener('pointercancel', cancel); key.addEventListener('lostpointercapture', cancel);
+  key.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start(); } });
+  key.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') cancel(); });
+})();
+function killNow() {
+  const p = PROCS.find(x => x.id === UI.selected); if (!p) return;
+  p.dying = true; selectProc(null);
+  setTimeout(() => {
+    const row = $(`#plist [data-id="${p.id}"]`);
+    const done = () => { p.gone = true; renderList(); };
+    if (!row || reduceMQ.matches) return done();
+    row.animate([{ height: '36px', opacity: .5 }, { height: '0px', opacity: 0 }], { duration: 240, easing: EASE }).onfinish = done;
+  }, 900);
+}
+function scheduleKill() {
+  const p = PROCS.find(x => x.id === UI.selected); if (!p) return;
+  const ms = M['k.when'] === 'after' ? V.killAfter * 1000 : nextAt(V.killAt) - new Date();
+  if (ms < 1000) return;
+  kills.push({ id: killSeq++, pid: p.id, name: p.name, endAt: now() + ms });
+  selectProc(null); renderAll();
+}
+function renderTasks(t) {
+  $('#timers').hidden = !kills.length;
+  const list = $('#taskList');
+  const ids = kills.map(k => k.id).join();
+  if (list.dataset.ids !== ids) {
+    list.dataset.ids = ids;
+    list.innerHTML = kills.map(k => `
+      <div class="task" data-task="${k.id}">
+        <i class="led" data-led="on"></i>
+        <span class="task__name">${k.name}</span>
+        <span class="task__when">— через <span class="num" data-left></span></span>
+        <button class="rkey rkey--xs" data-cancel="${k.id}" aria-label="Отменить таймер ${k.name}" title="Отменить"><svg class="icon"><use href="#i-close"/></svg></button>
+      </div>`).join('');
+  }
+  for (const k of kills) setText(list.querySelector(`[data-task="${k.id}"] [data-left]`), hms(Math.ceil((k.endAt - t) / 1000)));
+}
+$('#taskList').addEventListener('click', e => {
+  const b = e.target.closest('[data-cancel]'); if (!b) return;
+  const id = +b.dataset.cancel, row = b.closest('.task');
+  const done = () => { kills = kills.filter(k => k.id !== id); renderAll(); };
+  if (reduceMQ.matches) return done();
+  row.animate([{ opacity: 1, height: '36px' }, { opacity: 0, height: '0px' }], { duration: 180, easing: EASE }).onfinish = done;
+});
+setInterval(() => {                                      /* list refresh every 2 s, as in the spec */
+  for (const p of PROCS) if (p.live && !p.gone) p.mb = Math.max(1, p.mb * (1 + (Math.random() - .5) * .02));
+  if (UI.tab === 'proc') { renderList(); if (UI.selected) renderSheet(); }
+  if (UI.tab === 'power' && !P.armed) renderPower();       /* keeps «в 21:14» current */
+}, 2000);
+
+/* ------------------------------------------------------------------
+   Status strip, tab marks, mini bars
+   ------------------------------------------------------------------ */
+function tasks(t) {
+  const out = [];
+  if (C.phase !== 'idle') out.push({ tab: 'clicker', key: 'clk', text: { run: 'Кликер работает', held: 'Кликер на паузе', delay: 'Кликер: старт через' }[C.phase], val: C.phase === 'delay' ? `${Math.max(1, Math.ceil((C.delayEnd - t) / 1000))}` : '', led: clickerLedState(), clk: true });
+  /* a paused timer has no moment to count to: «Выключение на паузе», without a figure that could pass for a time of day */
+  if (P.armed) out.push({ tab: 'power', key: 'pwr', text: ACTIONS[M['p.action']][0], via: P.paused ? 'на паузе' : 'через', val: P.paused ? '' : hms(Math.ceil(powerRemainMs(t) / 1000)), ms: powerRemainMs(t), paused: P.paused, led: P.paused ? 'blink' : 'on' });
+  for (const k of kills) out.push({ tab: 'proc', key: `k${k.id}`, text: k.name, via: 'через', val: hms(Math.ceil((k.endAt - t) / 1000)), ms: k.endAt - t, led: 'on' });
+  return out;
+}
+/* One entry per other tab; several kill timers fold into one, the count riding with «ближайшее»
+   so an ellipsis can never eat it. A figure is never shown bare: it is «через 00:44:59», or, when
+   two entries do not fit the 348 px, the moment itself — «в 02:21» (see renderStrip). */
+function stripItems(all) {
+  const items = all.filter(x => x.tab !== UI.tab && x.tab !== 'proc');
+  const ks = all.filter(x => x.tab === 'proc' && UI.tab !== 'proc').sort((a, b) => a.ms - b.ms);
+  if (ks.length === 1) items.push(ks[0]);
+  if (ks.length > 1) items.push({ ...ks[0], key: 'kills', text: 'Завершение', via: `×${ks.length}, ближайшее через`, lead: `×${ks.length}, первое` });
+  return items;
+}
+const firesAt = x => { const d = new Date(Date.now() + x.ms), w = dayWord(d); return [`${x.lead ? x.lead + ' ' : ''}${w === 'сегодня' ? 'в' : w + ' в'}`, clock(d)]; };
+function renderStrip(t, all) {
+  const items = stripItems(all), strip = $('#strip');
+  const sig = items.map(x => x.key + x.led).join() || 'empty';
+  if (strip.dataset.sig !== sig) {
+    strip.dataset.sig = sig; strip.classList.remove('is-tight');
+    strip.innerHTML = items.length ? items.map(x => `
+      <button class="strip__item" data-goto="${x.tab}" data-key="${x.key}" title="Открыть вкладку">
+        <i class="led led--sm" data-led="${x.led}"${x.clk ? ' data-clk-led' : ''}></i><span class="strip__text"></span> <span class="strip__via"></span> <span class="num"></span>
+      </button>`).join('') : `<span class="strip__empty"><i class="led led--sm"></i>Других задач нет</span>`;
+  }
+  const tight = strip.classList.contains('is-tight');
+  for (const x of items) {
+    const b = strip.querySelector(`[data-key="${x.key}"]`);
+    /* tight: two countdowns cannot share 348 px, so each turns into the moment it fires — «Выключение
+       в 02:21 · RobloxPlayerBeta.exe в 01:51» fits whole, where «через» left «Выклю… · Roblox…» */
+    const [via, val] = tight && x.ms !== undefined && !x.paused ? firesAt(x) : [x.via || '', x.val || ''];
+    setText(b.querySelector('.strip__text'), x.text); setText(b.querySelector('.strip__via'), via); setText(b.querySelector('.num'), val);
+    const tip = `${x.text} ${x.via || ''} ${x.val || ''}`.replace(/\s+/g, ' ').trim() + ' — открыть вкладку';
+    if (b.title !== tip) b.title = tip;
+  }
+  if (items.length > 1 && !tight && $$('.strip__text', strip).some(el => el.scrollWidth > el.clientWidth + .5)) strip.classList.add('is-tight');
+}
+$('#strip').addEventListener('click', e => { const b = e.target.closest('[data-goto]'); if (b) showTab(b.dataset.goto); });
+
+const minis = [];
+function mountMini(host, inWindow) {
+  const node = $('#miniTpl').content.firstElementChild.cloneNode(true);
+  if (!inWindow) node.classList.add('mini--window');
+  host.appendChild(node);
+  node.querySelector('[data-mini-key]').addEventListener('click', once(clickerToggle));
+  node.querySelector('[data-mini-expand]').addEventListener('click', once(() => setMini(false)));
+  node.addEventListener('dblclick', e => { if (!e.target.closest('button')) setMini(false); });
+  minis.push(node);
+}
+/* The legend names what the number is and, for a countdown, what will happen to what.
+   The key is the clicker's own (cursor glyph); it turns orange only while the clicker works. */
+function renderMinis(t, all) {
+  const clk = all.find(x => x.key === 'clk');
+  const timed = all.filter(x => x.ms !== undefined && !(x.key === 'pwr' && P.paused)).sort((a, b) => a.ms - b.ms)[0];
+  let legend, tip, value, led;
+  if (clk && C.phase !== 'delay') { legend = tip = C.phase === 'held' ? 'На паузе · клики' : 'Кликер · клики'; value = num(group(C.clicks)); led = clk.led; }
+  else if (timed) {
+    /* 160 px of legend: the name drops «.exe» (the tooltip keeps it); the figure always comes with «через» */
+    const name = timed.key === 'pwr' ? '' : timed.text;
+    legend = name ? `Завершение · <span class="name">${name.replace(/\.exe$/i, '')}</span>` : ACTIONS[M['p.action']][0];
+    tip = `${name ? `Завершение · ${name}` : ACTIONS[M['p.action']][0]} через ${timed.val}`;
+    value = `<span class="unit">через</span> ${num(timed.val)}`; led = 'on';
+  }
+  else { legend = tip = 'Кликер'; value = `<span class="idle">${C.phase === 'delay' ? `Старт через ${Math.max(1, Math.ceil((C.delayEnd - t) / 1000))}…` : 'Остановлен'}</span>`; led = C.phase === 'delay' ? 'blink' : 'off'; }
+  const on = C.phase !== 'idle';
+  for (const m of minis) {
+    const lg = m.querySelector('[data-mini-legend]');
+    setHTML(lg, legend); if (lg.title !== tip) lg.title = tip;
+    setHTML(m.querySelector('[data-mini-value]'), value);
+    const l = m.querySelector('[data-mini-led]'); l.dataset.led = led; l.toggleAttribute('data-clk-led', !!clk);
+    const key = m.querySelector('[data-mini-key]');
+    if (key.classList.contains('is-latched') !== on) {
+      key.classList.toggle('rkey--accent', on); key.classList.toggle('is-latched', on);
+      key.setAttribute('aria-label', on ? 'Стоп кликера' : 'Старт кликера'); key.title = `${on ? 'Стоп' : 'Старт'} кликера · F6`;
+      key.querySelector('use').setAttribute('href', on ? '#g-stop' : '#g-click');
+    }
+  }
+  $('#win').classList.toggle('is-dim', M['s.dimMini']);
+}
+function setMini(on) {
+  if (UI.mini === on) return;
+  UI.mini = on; const win = $('#win'); win.dataset.mode = on ? 'mini' : 'full';
+  if (on) { setSettings(false); stopPick(); }
+  $('#winFull').inert = on; $('#winMini').inert = !on;
+  setTimeout(() => (on ? $('#winMini [data-mini-expand]') : $('#miniBtn')).focus({ preventScroll: true }), on ? 320 : 360);
+}
+$('#miniBtn').addEventListener('click', once(() => setMini(true)));
+
+/* ------------------------------------------------------------------
+   Settings panel, pin, hotkeys
+   ------------------------------------------------------------------ */
+function setSettings(open) {
+  const s = $('#settings'); if ((s.dataset.state === 'open') === open) return;
+  s.dataset.state = open ? 'open' : 'closed'; s.inert = !open;
+  $('#gearBtn').setAttribute('aria-expanded', String(open)); $('#gearBtn').setAttribute('aria-pressed', String(open));
+  if (open) setTimeout(() => $('#settingsClose').focus({ preventScroll: true }), 60);
+}
+$('#gearBtn').addEventListener('click', once(() => setSettings($('#settings').dataset.state !== 'open')));
+$('#settingsClose').addEventListener('click', () => { setSettings(false); $('#gearBtn').focus(); });
+$('#pinBtn').addEventListener('click', () => setModel('s.onTop', !M['s.onTop']));
+for (const hk of $$('.hk')) hk.addEventListener('click', () => {
+  if (UI.recording) { UI.recording.textContent = UI.recording.dataset.prev; UI.recording.classList.remove('is-rec'); }
+  UI.recording = hk; hk.dataset.prev = hk.textContent; hk.textContent = 'Нажмите…'; hk.classList.add('is-rec');
+});
+
+const KEYMAP = { F6: () => clickerToggle(), F7: () => UI.screen && rememberPoint(...UI.screen), F8: () => setMini(!UI.mini) };
+document.addEventListener('keydown', e => {
+  if (UI.recording) {
+    e.preventDefault(); const hk = UI.recording; UI.recording = null; hk.classList.remove('is-rec');
+    if (e.key === 'Escape') { hk.textContent = hk.dataset.prev; return; }
+    const parts = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', !['Control', 'Alt', 'Shift', 'Meta'].includes(e.key) && (e.key.length === 1 ? e.key.toUpperCase() : e.key)].filter(Boolean);
+    hk.textContent = parts.join('+') || hk.dataset.prev; return;
+  }
+  if (e.key === 'Escape') { if (UI.picking) return stopPick(); if ($('#settings').dataset.state === 'open') return setSettings(false); if (UI.selected) return selectProc(null); }
+  if (KEYMAP[e.key] && !e.ctrlKey && !e.altKey) { e.preventDefault(); KEYMAP[e.key](); }
+});
+
+/* ------------------------------------------------------------------
+   30-second warning card (looping demo)
+   ------------------------------------------------------------------ */
+const W = { start: now(), hold: 0, msg: '' };
+$('#warnCancel').addEventListener('click', () => { W.hold = now(); W.msg = 'Выключение отменено'; });
+$('#warnPlus').addEventListener('click', () => { W.hold = now(); W.msg = 'Отложено на 10 мин'; });
+function warnFrame(t) {
+  const card = $('#warn');
+  if (W.hold) {
+    card.classList.add('is-resolved'); setText($('#warnTitle'), W.msg); setText($('#warnTime'), '—');
+    if (t - W.hold > 2400) { W.hold = 0; W.start = t; card.classList.remove('is-resolved'); }
+    return;
+  }
+  let rem = 30 - (t - W.start) / 1000;
+  if (rem < -1.5) { W.start = t; rem = 30; }
+  const r = Math.max(0, rem), whole = Math.ceil(r);
+  setText($('#warnTitle'), 'Выключение через'); setText($('#warnTime'), `0:${pad(whole)}`);
+  const pos = 60 - r;                                   /* seconds hand runs to 12 o'clock */
+  $('#warnHand').setAttribute('transform', `rotate(${((reduceMQ.matches ? Math.floor(pos) : pos) * 6).toFixed(2)} 32 32)`);
+  $('#warnArc').style.strokeDasharray = `${(r / 60 * 1000).toFixed(1)} 1000`;
+  $('#warnArc').setAttribute('transform', `rotate(${(-90 + pos * 6).toFixed(2)} 32 32)`);
+  warnTicks.forEach((tk, i) => tk.classList.toggle('is-past', i !== 0 && i < pos));
+}
+
+/* ------------------------------------------------------------------
+   Render loop
+   ------------------------------------------------------------------ */
+function renderMarks(all) {
+  for (const m of $$('[data-mark]')) {
+    const own = all.filter(x => x.tab === m.dataset.mark);
+    m.dataset.led = own.length ? (own.find(x => x.led === 'blink') ? 'blink' : own[0].led === 'pulse' ? 'pulse' : 'on') : 'off';
+    m.toggleAttribute('data-clk-led', m.dataset.mark === 'clicker' && own.length > 0);
+  }
+  if (clickerLedState() !== 'pulse') for (const l of $$('[data-clk-led]')) if (l._pulse) { l._pulse.cancel(); l._pulse = null; }
+  for (const l of $$('.display [data-clk-led]')) l.dataset.led = clickerLedState();
+}
+function renderAll() {
+  const t = now(), all = tasks(t);
+  renderClicker(t); renderClickerOpts(); renderPower(); powerFrame(t); renderTasks(t); renderStrip(t, all); renderMarks(all); renderMinis(t, all);
+  if (UI.selected) renderSheet();
+}
+function frame() {
+  const t = now();
+  clickerFrame(t); powerFrame(t);
+  kills = kills.filter(k => { if (k.endAt - t > 0) return true; const p = PROCS.find(x => x.id === k.pid); if (p) { p.gone = true; renderList(); } return false; });
+  const all = tasks(t);
+  renderClicker(t); renderTasks(t); renderStrip(t, all); renderMarks(all); renderMinis(t, all); warnFrame(t);
+  requestAnimationFrame(frame);
+}
+
+/* ------------------------------------------------------------------
+   Boot
+   ------------------------------------------------------------------ */
+mountMini($('#miniExhibit'), false);
+mountMini($('#winMini'), true);
+$('#winMini').inert = true;
+$('#settings').inert = true;
+renderModel(); renderFields(); renderList();
+setReveal($('#pointReveal'), false); setReveal($('#moreReveal'), false); setReveal($('#aimReveal'), false);
+UI.themePref = 'system'; syncThemeControls();
+renderAll(); updateScrollFade();
+requestAnimationFrame(frame);
+document.fonts?.ready.then(updateScrollFade);
+})();
+</script>
+</body>
+</html>

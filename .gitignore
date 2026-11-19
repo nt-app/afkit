@@ -1,0 +1,17 @@
+# Dependencies and build output
+node_modules/
+dist/
+target/
+
+# Tooling
+.vite/
+*.log
+*.tsbuildinfo
+coverage/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

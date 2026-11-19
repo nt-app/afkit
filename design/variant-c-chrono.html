@@ -1,0 +1,1504 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AFKit — C · Хронограф</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============ 1. Tokens ============ */
+:root {
+  color-scheme: light;
+  --page: #DEDBD4; --bg: #ECE9E2; --surface: #F6F4EF; --raised: #FFFFFF; --raised-hover: #FAF9F6;
+  --track: #E3DFD7; --dial: #FDFCF9;
+  --ink: #191917; --ink-2: #5E5B55; --ink-3: #8F8B83;
+  --line: #D8D4CB; --line-2: #C4BFB5; --key-edge: #C6C1B7;
+  --accent: #FF5A1F; --accent-ink: #1A0D06; --accent-edge: #D4471A; --accent-hi: rgba(255,255,255,.3); --accent-mark: #D4471A;
+  --hold: rgba(26,13,6,.16); --hold-ink: rgba(25,25,23,.10); --hover: rgba(25,25,23,.05);
+  --key-hi: rgba(255,255,255,.9); --key-lo: rgba(25,25,23,.08);
+  --ink-hi: rgba(255,255,255,.16); --ink-edge: #000000;
+  --shadow-win: 0 0 0 1px rgba(25,25,23,.10), 0 2px 6px rgba(25,25,23,.05), 0 18px 44px rgba(25,25,23,.16);
+  --shadow-pop: 0 0 0 1px rgba(25,25,23,.06), 0 12px 32px rgba(25,25,23,.14);
+  --sans: 'Onest', sans-serif; --mono: 'Martian Mono', monospace;
+  --e: cubic-bezier(.2,.8,.2,1); --t1: 120ms; --t2: 180ms; --t3: 240ms; --spring: var(--e);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0A0A09; --bg: #121211; --surface: #1A1A18; --raised: #232321; --raised-hover: #282826;
+  --track: #0D0D0C; --dial: #161615;
+  --ink: #ECE8DF; --ink-2: #A29E95; --ink-3: #6E6B65;
+  --line: #2D2C29; --line-2: #3B3A36; --key-edge: #080808;
+  --accent: #FF6A2B; --accent-ink: #1A0D06; --accent-edge: #C9501F; --accent-hi: rgba(255,255,255,.22); --accent-mark: #FF6A2B;
+  --hold: rgba(26,13,6,.2); --hold-ink: rgba(236,232,223,.10); --hover: rgba(236,232,223,.06);
+  --key-hi: rgba(255,255,255,.05); --key-lo: rgba(0,0,0,.4);
+  --ink-hi: rgba(255,255,255,.6); --ink-edge: #8E8A82;
+  --shadow-win: 0 0 0 1px rgba(255,255,255,.08), 0 18px 44px rgba(0,0,0,.6);
+  --shadow-pop: 0 0 0 1px rgba(255,255,255,.06), 0 12px 32px rgba(0,0,0,.55);
+}
+
+/* ============ 2. Base ============ */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; background: var(--page); color: var(--ink); font: 400 13px/20px var(--sans); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; margin: 0; }
+button { padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: default; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mono { font-family: var(--mono); letter-spacing: 0; }
+.ic { --s: 16; width: calc(var(--s) * 1px); height: calc(var(--s) * 1px); flex: none; fill: none; stroke: currentColor; stroke-width: calc(36 / var(--s)); stroke-linecap: round; stroke-linejoin: round; }
+.ic--20 { --s: 20; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+/* scrollers keep a stable gutter (--sbw, measured at start) and give it back from their right padding,
+   so columns never jump when a scrollbar appears and the right edge stays 16 px from the window */
+.scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; scrollbar-gutter: stable; }
+.hint { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.caption { display: flex; align-items: center; gap: 8px; font: 500 11px/16px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.caption::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.is-off { opacity: .45; pointer-events: none; }
+
+/* ============ 3. Page frame ============ */
+.page { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; max-width: 776px; margin: 0 auto; padding: 32px 24px 0; }
+.page h1 { margin: 0; font: 600 15px/24px var(--sans); }
+.page p { margin: 4px 0 0; max-width: 460px; color: var(--ink-2); }
+.stage { display: flex; justify-content: safe center; align-items: flex-start; gap: 48px; max-width: 776px; margin: 0 auto; padding: 32px 24px 56px; }
+.stage-side { display: flex; flex-direction: column; gap: 40px; }
+.exhibit { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.exhibit figcaption { display: flex; gap: 8px; font: 500 11px/16px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.exhibit figcaption .mono { letter-spacing: 0; text-transform: none; }
+.ex-note { margin: -8px 0 0; max-width: 300px; }
+.ex-pair { display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 759px) {
+  .page { flex-direction: column; align-items: flex-start; padding: 24px 16px 0; }
+  .stage { flex-direction: column; align-items: safe center; padding: 24px 16px 48px; }
+}
+
+/* ============ 4. Window ============ */
+.slot { position: relative; width: 380px; height: 620px; }
+.win { position: absolute; left: 0; top: 0; width: 380px; height: 620px; overflow: hidden; border-radius: 8px; background: var(--bg); box-shadow: var(--shadow-win); transition: width var(--t3) var(--e), height var(--t3) var(--e), opacity var(--t3) var(--e), background-color var(--t3) var(--e); }
+.win.is-mini { width: 300px; height: 52px; }
+.app { position: absolute; left: 0; top: 0; width: 380px; height: 620px; display: flex; flex-direction: column; transition: opacity var(--t1) var(--e) 160ms, visibility 0s; }
+.win.is-mini .app { opacity: 0; visibility: hidden; transition: opacity var(--t1) var(--e), visibility 0s linear var(--t1); }
+.panes { position: relative; flex: 1; min-height: 0; }
+.pane { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+/* ============ 5. Title bar ============ */
+.titlebar { flex: none; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 6px 0 16px; }
+.wordmark { display: flex; align-items: center; gap: 8px; margin-right: auto; font: 600 13px/20px var(--sans); letter-spacing: .02em; }
+.tb { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 6px; color: var(--ink-2); transition: background-color var(--t1) var(--e), color var(--t1) var(--e); }
+.tb:hover { background: var(--hover); color: var(--ink); }
+.tb[aria-pressed="true"] { background: var(--track); color: var(--ink); box-shadow: inset 0 1px 2px var(--key-lo); }
+.tb-sep { width: 1px; height: 16px; margin: 0 6px; background: var(--line); }
+
+/* ============ 6. Controls ============ */
+/* keys */
+.key { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 12px; overflow: hidden; border: 1px solid var(--line); border-bottom-color: var(--key-edge); border-radius: 6px; background: var(--raised); box-shadow: inset 0 1px 0 var(--key-hi); font: 500 12px/16px var(--sans); color: var(--ink); white-space: nowrap; transition: transform var(--t1) var(--e), background-color var(--t1) var(--e), border-color var(--t1) var(--e), box-shadow var(--t1) var(--e), color var(--t1) var(--e); }
+.key:hover { background: var(--raised-hover); }
+.key:active, .key.is-down { transform: translateY(1px); border-bottom-color: var(--line); box-shadow: inset 0 1px 2px var(--key-lo); }
+.key:disabled { opacity: .45; transform: none; }
+.key--big { height: 48px; padding: 0 12px 0 16px; justify-content: space-between; font: 600 15px/20px var(--sans); }
+.key--mid { height: 40px; font-size: 13px; }
+.key--ink { background: var(--ink); border-color: var(--ink); border-bottom-color: var(--ink-edge); color: var(--bg); box-shadow: inset 0 1px 0 var(--ink-hi); }
+.key--ink:hover { background: var(--ink); }
+.key--accent { background: var(--accent); border-color: var(--accent-edge); color: var(--accent-ink); box-shadow: inset 0 1px 0 var(--accent-hi); }
+.key--accent:hover { background: var(--accent); }
+.key.is-latched { transform: translateY(2px); box-shadow: inset 0 1px 3px var(--hold); }
+.key--ghost { border-color: transparent; background: none; box-shadow: none; color: var(--ink-2); }
+.key--ghost:hover { background: var(--hover); color: var(--ink); }
+kbd { display: inline-grid; place-items: center; min-width: 24px; height: 20px; padding: 0 6px; border: 1px solid var(--line); border-bottom-color: var(--key-edge); border-radius: 4px; background: var(--raised); font: 400 11px/16px var(--mono); color: var(--ink); }
+.key--big kbd { border-color: color-mix(in srgb, currentColor 32%, transparent); background: none; color: inherit; }
+
+/* segmented: a row of keys, the chosen one stays pressed */
+.seg { display: inline-flex; height: 28px; flex: none; overflow: hidden; border: 1px solid var(--line); border-bottom-color: var(--key-edge); border-radius: 6px; background: var(--raised); box-shadow: inset 0 1px 0 var(--key-hi); }
+.seg > button { flex: 1 1 auto; padding: 0 10px; font: 500 12px/16px var(--sans); color: var(--ink-2); white-space: nowrap; transition: background-color var(--t1) var(--e), color var(--t1) var(--e), box-shadow var(--t1) var(--e); }
+.seg > button + button { box-shadow: inset 1px 0 0 var(--line); }
+.seg > button:hover { color: var(--ink); }
+.seg > button:focus-visible { outline-offset: -2px; }
+.seg > button[aria-checked="true"], .seg > button[aria-selected="true"], .act[aria-checked="true"], .chip[aria-pressed="true"] { background: var(--track); color: var(--ink); box-shadow: inset 0 1px 2px var(--key-lo); }
+.seg--full { display: flex; width: 100%; }
+.seg--full > button { padding: 0 6px; }
+.seg--unit > button { padding: 0 8px; }
+.tabs { display: flex; height: 36px; margin: 0 16px; }
+.tabs > button { flex: 1; font-size: 13px; line-height: 20px; }
+.tabs > button[aria-selected="true"] { font-weight: 600; }
+
+/* fields */
+.field { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; height: 28px; flex: none; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); box-shadow: inset 0 1px 0 var(--key-lo); font: 400 13px/20px var(--mono); transition: border-color var(--t1) var(--e); }
+.field:focus-within { border-color: var(--ink-2); }
+.field input { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; text-align: right; }
+@supports (field-sizing: content) { .field input { flex: 0 1 auto; width: auto; min-width: 1ch; field-sizing: content; } }
+.field .pre, .field .unit { font: 400 12px/16px var(--sans); color: var(--ink-2); }
+.field--num { width: 64px; }
+.field--xy { width: 68px; }
+.field--wide { width: 116px; }
+.field--search { flex: 1; gap: 8px; justify-content: flex-start; color: var(--ink-2); }
+.field.field--search input { flex: 1 1 auto; width: 100%; field-sizing: fixed; text-align: left; font: 400 13px/20px var(--sans); color: var(--ink); }
+.field--search input::placeholder { color: var(--ink-2); opacity: 1; }
+.tfield { gap: 0; cursor: default; }
+.tf-part { padding: 0 1px; border-radius: 3px; outline: none; cursor: ns-resize; }
+.tf-part:hover { background: var(--hover); }
+.tf-part:focus-visible, .tf-part:focus { background: var(--track); box-shadow: inset 0 -2px 0 var(--ink); }
+.tf-sep { color: var(--ink-2); }
+
+/* toggle: a physical slide switch */
+.toggle { position: relative; width: 36px; height: 20px; flex: none; border-radius: 10px; background: var(--track); box-shadow: inset 0 0 0 1px var(--line-2), inset 0 1px 2px var(--key-lo); transition: background-color var(--t2) var(--e), box-shadow var(--t2) var(--e); }
+.toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--raised); box-shadow: 0 0 0 1px var(--key-edge), inset 0 1px 0 var(--key-hi); transition: transform 300ms var(--spring); }
+.toggle[aria-checked="true"] { background: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.toggle[aria-checked="true"]::after { transform: translateX(16px); }
+.toggle:disabled { opacity: .45; }
+
+/* LED */
+.led { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--track); box-shadow: inset 0 0 0 1px var(--line-2); transition: background-color var(--t2) var(--e), box-shadow var(--t2) var(--e); }
+.led.is-on { background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-edge); }
+.led.is-blink { animation: blink 1s steps(1, end) infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+
+/* ============ 7. Dials ============ */
+.dial { position: relative; flex: none; }
+.dial > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.dial > svg line, .dial > svg circle, .dial > svg path { vector-effect: non-scaling-stroke; }
+.dial .bz-arc, .dial .warn-arc, .mini-arc { vector-effect: none; }
+.d-face { fill: var(--dial); stroke: var(--line); stroke-width: 1; }
+.d-tick { stroke: var(--ink-3); stroke-width: 1; transition: stroke var(--t3) var(--e); }
+.d-tick--major { stroke: var(--ink-2); }
+.d-tick.is-past { stroke: var(--line); }
+.d-num { fill: var(--ink-2); font: 400 11px var(--mono); text-anchor: middle; dominant-baseline: central; }
+.dial-legend { font: 500 11px/16px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+
+/* ============ 8. Clicker ============ */
+.hero { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 16px; flex: none; padding: 12px 16px 0; }
+.rhythm { width: 128px; height: 128px; }
+.rh-track { fill: none; stroke: var(--line); stroke-width: 1; }
+.rh-band { fill: none; stroke: var(--ink-2); stroke-width: 4; transition: d var(--t3) var(--e), opacity var(--t2) var(--e); }
+.rh-bug { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; transform-box: view-box; transform-origin: 64px 64px; transition: transform var(--t3) var(--e); }
+.rh-marker { stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; opacity: 0; transform: rotate(-120deg); transform-box: view-box; transform-origin: 64px 64px; transition: transform var(--t3) var(--e), opacity var(--t2) var(--e); }
+.rhythm.is-live .rh-marker { opacity: 1; }
+/* at rest the centre shows the set rate in ink-2; once running, the measured rate in ink */
+.rh-value { position: absolute; left: 0; right: 0; top: 48px; text-align: center; font: 400 18px/24px var(--mono); color: var(--ink-2); transition: color var(--t2) var(--e); }
+.rhythm.is-live .rh-value { color: var(--ink); }
+/* «задано» + unit read as one two-line legend, a clear row below the 0,1 · 100 scale labels */
+.rh-mode { position: absolute; left: 0; right: 0; bottom: 28px; text-align: center; font: 400 11px/12px var(--sans); color: var(--ink-2); transition: opacity var(--t2) var(--e); }
+.rhythm.is-live .rh-mode { opacity: 0; }
+.rh-legend { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; }
+.hero-side { display: flex; flex-direction: column; min-width: 0; }
+.state { display: flex; align-items: center; gap: 8px; height: 20px; white-space: nowrap; }
+.state-t { font-weight: 500; }
+.state-rest { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--ink-2); }
+.readouts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; margin-top: 8px; }
+.ro-k { display: block; font: 500 11px/16px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.ro-v { display: block; font: 400 18px/24px var(--mono); white-space: nowrap; }
+.hero-side .key--big { margin-top: auto; }
+
+.form { flex: 1; min-height: 0; margin-top: 12px; padding: 8px calc(16px - var(--sbw, 0px)) 12px 16px; border-top: 1px solid var(--line); }
+.plate-line { position: relative; display: flex; align-items: center; gap: 8px; height: 28px; }
+.plate-k { font: 500 11px/16px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.preset { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px; border-radius: 6px; font-weight: 500; }
+.preset:hover { background: var(--hover); }
+.preset .ic { color: var(--ink-2); }
+.leader { flex: 1; height: 1px; background: var(--line); }
+.plate-line .key--ghost { padding: 0 8px; margin-right: -8px; }
+.menu { position: absolute; z-index: 5; top: 32px; left: 52px; width: 236px; padding: 4px; border-radius: 10px; background: var(--raised); box-shadow: var(--shadow-pop); }
+.menu button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 32px; padding: 0 8px; border-radius: 6px; text-align: left; }
+.menu button:hover { background: var(--hover); }
+.menu button[aria-checked="true"] { font-weight: 600; }
+.menu-spec { font-size: 11px; color: var(--ink-2); }
+
+.row { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; row-gap: 4px; min-height: 28px; margin-top: 4px; }
+.row--gap { margin-top: 8px; }
+.row--r { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+.row-k { line-height: 20px; }
+.row-k .hint { display: block; }
+.ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.row-hint { grid-column: 2; }
+.row--stop .seg { grid-column: 1 / -1; }
+.more { margin-top: 8px; }
+.more-btn { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; margin-left: -2px; text-align: left; }
+.more-btn .ic { color: var(--ink-2); transition: transform var(--t2) var(--e); }
+.more-btn[aria-expanded="true"] .ic { transform: rotate(90deg); }
+.more-sum { margin-left: auto; white-space: nowrap; transition: opacity var(--t2) var(--e); }
+.more-btn[aria-expanded="true"] .more-sum { opacity: 0; }
+.more-body { margin: 4px 0 0 6px; padding: 0 0 4px 14px; border-left: 1px solid var(--line); }
+.ctl > .key { flex: none; }
+
+/* ============ 9. Power ============ */
+.pw { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 16px 0; }
+.pw-hero { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 16px; }
+.bezel { width: 176px; height: 176px; transform-origin: 0 0; }
+.bz-track, .bz-plate { fill: none; stroke: var(--line); stroke-width: 1; }
+.bz-arc { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 360 360; opacity: 0; transition: opacity var(--t3) var(--e), stroke var(--t2) var(--e); }
+.bz-hand { fill: var(--dial); stroke: var(--ink-3); stroke-width: 1.5; stroke-linecap: round; transform-box: view-box; transform-origin: 136px 136px; transition: stroke var(--t3) var(--e); }
+.pw.is-armed .bz-arc { opacity: 1; }
+.pw.is-armed .bz-hand { stroke: var(--accent); }
+.bz-set, .bz-count { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.bz-count { display: none; }
+.tfield--dial { padding: 0; border: 0; background: none; box-shadow: none; height: auto; font: 400 24px/32px var(--mono); }
+.tfield--dial .tf-sep { margin: 0 -.2em; }
+.tfield--dial .tf-part { position: relative; }
+.tfield--dial .tf-part::after { content: attr(data-unit); position: absolute; left: 0; right: 0; top: 100%; text-align: center; font: 500 11px/16px var(--sans); letter-spacing: .04em; color: var(--ink-2); }
+.bz-set { padding-bottom: 12px; }
+.pw-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pw-side .seg { display: flex; width: 100%; }
+.pw-side .key--big { margin-top: auto; }
+.chips { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.chip { height: 28px; border: 1px solid var(--line); border-bottom-color: var(--key-edge); border-radius: 14px; background: var(--raised); box-shadow: inset 0 1px 0 var(--key-hi); font-size: 12px; font-weight: 500; color: var(--ink-2); transition: background-color var(--t1) var(--e), color var(--t1) var(--e); }
+.chip:hover { color: var(--ink); }
+.pw-when { margin: 0; }
+.pw-when b { font-weight: 500; }
+.pw-when .hint { display: block; margin-top: 4px; }
+.pw-form { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+.acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
+.act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 52px; padding: 0 4px; border: 1px solid var(--line); border-bottom-color: var(--key-edge); border-radius: 6px; background: var(--raised); box-shadow: inset 0 1px 0 var(--key-hi); font-size: 12px; font-weight: 500; color: var(--ink-2); white-space: nowrap; transition: background-color var(--t1) var(--e), color var(--t1) var(--e); }
+.act:hover { color: var(--ink); }
+.act .ic { --s: 20; }
+.block .seg { margin-top: 8px; }
+.pw-keys { display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 20px; }
+.pw-spec { display: none; margin: 16px 0 0; text-align: center; }
+.pw-spec > span { display: block; }
+.pw-spec b { font-weight: 500; color: var(--ink); }
+.pw.is-armed { justify-content: center; padding-bottom: 16px; }
+.pw.is-armed .pw-hero { display: flex; justify-content: center; padding-top: 4px; }
+.pw.is-armed .bezel { width: 288px; height: 288px; }
+.pw.is-armed .pw-side, .pw.is-armed .pw-form, .pw.is-armed .bz-set { display: none; }
+.pw.is-armed .bz-count { display: flex; }
+.pw.is-armed .pw-keys { display: grid; }
+.pw.is-armed .pw-keys .key { height: 48px; }
+.pw.is-armed .pw-spec { display: block; }
+.bz-count .ic { color: var(--ink-2); margin-bottom: 4px; }
+.bz-line { margin-top: 4px; color: var(--ink-2); }
+/* paused: everything that moves goes quiet; only the 8 px LEDs blink */
+.bz-count .roll { transition: color var(--t2) var(--e); }
+.bz-count.is-paused .roll { color: var(--ink-2); }
+.pw.is-paused .bz-arc, .pw.is-paused .bz-hand { stroke: var(--ink-3); }
+
+/* rolling digits */
+.roll { display: inline-flex; font: 400 40px/44px var(--mono); letter-spacing: -.02em; }
+.dg { display: inline-grid; height: 44px; overflow: hidden; }
+.dg > span { grid-area: 1 / 1; display: block; }
+.dg--sep { margin: 0 -.2em; }
+.roll--24 { font: 400 24px/28px var(--mono); }
+.roll--24 .dg { height: 28px; }
+
+/* ============ 10. Processes ============ */
+.plate { flex: none; margin: 12px 16px 0; padding: 8px 12px 6px; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line), inset 0 2px 0 var(--key-hi); }
+.plate-row { display: flex; gap: 8px; }
+.plate-pick { flex: 1; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px; background: var(--track); box-shadow: inset 0 1px 2px var(--key-lo); font-size: 12px; white-space: nowrap; }
+.plate-pick .hint { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.key[aria-pressed="true"] { transform: translateY(1px); border-bottom-color: var(--line); background: var(--track); box-shadow: inset 0 1px 2px var(--key-lo); }
+.key[aria-pressed="true"] .ic { color: var(--accent-mark); }
+.plate-head, .prow { display: grid; grid-template-columns: 16px minmax(0, 1fr) 48px 64px; column-gap: 12px; align-items: center; }
+.plate-head { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); font: 500 11px/16px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); text-shadow: 0 1px 0 var(--key-hi); }
+.plate-head > :first-child { grid-column: 1 / 3; justify-self: start; }
+.plate-head > :not(:first-child) { justify-self: end; text-align: right; }
+/* sortable column: the caret trails a text column and leads a numeric one, so labels stay flush with their values */
+.ph { display: inline-flex; align-items: center; gap: 2px; height: 20px; margin: -2px -4px; padding: 0 4px; border-radius: 4px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; text-shadow: inherit; transition: background-color var(--t1) var(--e), color var(--t1) var(--e); }
+.ph:hover { background: var(--hover); color: var(--ink); }
+.ph[aria-pressed="true"] { color: var(--ink); }
+.ph .ic { --s: 12; transition: transform var(--t2) var(--e); }
+.ph[aria-pressed="false"] .ic { visibility: hidden; }
+.ph[data-dir="asc"] .ic { transform: rotate(180deg); }
+.plist { position: relative; flex: 1; min-height: 0; padding: 4px calc(16px - var(--sbw, 0px)) 12px 16px; }
+.prow { position: relative; width: 100%; height: 36px; padding: 0 12px; border-radius: 6px; text-align: left; transition: background-color var(--t1) var(--e); }
+.prow:hover { background: var(--hover); }
+.prow[aria-pressed="true"] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.prow[aria-pressed="true"]::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 1px; background: var(--ink); }
+.prow > .ic { color: var(--ink-2); }
+/* groups: the disclosure caret hangs in the row's left gutter, so icons and names keep their column */
+.pexp { position: absolute; left: 0; top: 0; bottom: 0; width: 24px; display: flex; align-items: center; color: var(--ink-2); }
+.pexp:hover { color: var(--ink); }
+.pexp .ic { --s: 12; transition: transform var(--t2) var(--e); }
+.prow[aria-expanded="true"] .pexp .ic { transform: rotate(90deg); }
+.prow--kid { height: 32px; }
+.prow--kid .pname-t { font-size: 12px; }
+.pname-t.is-quiet { color: var(--ink-2); }
+.pkids { position: relative; }
+.pkids::before { content: ""; position: absolute; left: 19px; top: 0; bottom: 8px; width: 1px; background: var(--line); }
+.pname { display: flex; flex-direction: column; min-width: 0; }
+.pname-l { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pname-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcount { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.pwarn { color: var(--ink-2); }
+.ptitle { font-size: 11px; line-height: 14px; color: var(--ink-2); }
+.ppid, .pmem { font: 400 12px/16px var(--mono); text-align: right; white-space: nowrap; }
+.ppid, .pmem small { color: var(--ink-2); font-size: 12px; }
+.foot { margin: 8px 12px 0; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.sched { margin: 20px 12px 0; }
+.srow { display: flex; align-items: center; gap: 6px; height: 36px; margin-top: 4px; }
+.srow .ring { margin-right: 4px; }
+.srow-t { font-size: 12px; }
+.ring { width: 16px; height: 16px; flex: none; }
+.ring-track { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.ring-arc { fill: none; stroke: var(--accent); stroke-width: 2; }
+.srow-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow-sep { color: var(--ink-2); white-space: nowrap; }
+.srow .tb { margin-left: auto; }
+.actp { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 12px 16px 16px; border-radius: 10px 10px 0 0; background: var(--surface); box-shadow: var(--shadow-pop); transform: translateY(calc(100% + 24px)); visibility: hidden; transition: transform var(--t3) var(--e), visibility 0s linear var(--t3); }
+.actp.is-open { transform: none; visibility: visible; transition: transform var(--t3) var(--e), visibility 0s; }
+.actp-head { display: flex; align-items: center; gap: 12px; margin: 0 -8px 12px 0; }
+.actp-head > .ic { color: var(--ink-2); }
+.actp-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.actp-title b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actp-warn { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; }
+.actp .seg--full { margin-top: 8px; }
+.actp-row { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: 12px; }
+.actp-row .push { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.actp-k { min-width: 48px; }
+.hold { width: 100%; margin-top: 16px; }
+.hold-fill { position: absolute; inset: 0; background: var(--hold); transform: scaleX(0); transform-origin: 0 50%; pointer-events: none; }
+.hold-t, .hold-h, .hold-fill ~ .ic { position: relative; }
+.hold-h { font: 400 12px/16px var(--sans); }
+body.is-picking, body.is-picking * { cursor: crosshair !important; }
+
+/* ============ 11. Status strip ============ */
+.strip { flex: none; display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 16px; border-top: 1px solid var(--line); font-size: 12px; line-height: 16px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+.strip-item { display: flex; align-items: center; gap: 8px; min-width: 0; height: 24px; padding: 0 6px; margin: 0 -6px; border-radius: 4px; color: var(--ink-2); transition: background-color var(--t1) var(--e), color var(--t1) var(--e); }
+.strip-item:hover { background: var(--hover); color: var(--ink); }
+.strip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.strip-t { flex: none; font: 400 12px/16px var(--mono); color: var(--ink); }
+.strip-item.is-paused .strip-t { color: var(--ink-2); } /* a held value goes quiet, as on the bezel; it still reads when the item is compact */
+.strip-sep { width: 1px; height: 12px; flex: none; background: var(--line); }
+.strip-ic { display: none; }
+/* compaction runs in steps until the strip fits: drop «через», clamp long names, then icon + time from the last item */
+.strip.is-measure :is(.strip-item, .strip-label) { flex-shrink: 0; }
+.strip.is-measure .strip-label { overflow: visible; }
+.strip.is-short .strip-via { display: none; }
+.strip.is-clamp .strip-label { max-width: 112px; overflow: hidden; }
+.strip-item.is-compact .strip-label, .strip-item.is-compact .led { display: none; }
+.strip-item.is-compact .strip-ic { display: block; }
+.strip-empty { display: flex; align-items: center; gap: 8px; }
+
+/* ============ 12. Settings ============ */
+.settings { position: absolute; z-index: 6; left: 0; right: 0; top: 40px; bottom: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); opacity: 0; transform: translateY(-8px); visibility: hidden; transition: opacity var(--t2) var(--e), transform var(--t2) var(--e), visibility 0s linear var(--t2); }
+.settings.is-open { opacity: 1; transform: none; visibility: visible; transition: opacity var(--t2) var(--e), transform var(--t2) var(--e), visibility 0s; }
+.set-head { flex: none; display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 6px 0 16px; font: 600 15px/20px var(--sans); }
+.set-body { flex: 1; min-height: 0; padding: 0 calc(16px - var(--sbw, 0px)) 20px 16px; }
+.set-body .caption { margin: 16px 0 4px; }
+.set-body .caption:first-child { margin-top: 4px; }
+.set-body .row { margin-top: 4px; }
+.row-k .ic { vertical-align: -3px; }
+.hk { display: flex; align-items: center; justify-content: space-between; height: 32px; }
+.hk-keys { display: flex; gap: 4px; padding: 2px; border-radius: 6px; transition: background-color var(--t1) var(--e); }
+.hk-keys:hover { background: var(--hover); }
+.hk-keys.is-rec { background: var(--track); }
+.set-wide { width: 100%; margin-top: 8px; }
+.keys2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.set-reset { justify-content: flex-start; }
+.set-reset .hold-fill { background: var(--hold-ink); }
+.set-reset .hold-h { margin-left: auto; color: var(--ink-2); }
+.set-ver { margin: 20px 0 0; font-size: 11px; line-height: 16px; color: var(--ink-2); }
+
+/* ============ 13. Mini bar ============ */
+.mini { display: flex; align-items: center; gap: 12px; width: 300px; height: 52px; padding: 0 8px 0 10px; border-radius: 8px; background: var(--bg); transition: opacity var(--t3) var(--e), background-color var(--t3) var(--e); }
+.mini--ex { box-shadow: var(--shadow-win); }
+.mini--in { position: absolute; left: 0; top: 0; background: none; opacity: 0; visibility: hidden; transition: opacity var(--t1) var(--e), visibility 0s linear var(--t1); }
+.win.is-mini .mini--in { opacity: 1; visibility: visible; transition: opacity var(--t1) var(--e) 160ms, visibility 0s; }
+/* dimming (60 %) fades the chrome and lets the desktop show through the plate. Readings and key labels keep full contrast,
+   and a running clicker's «Стоп» stays lit: it is the way out, and a faded accent key would drop its label below 4.5:1 */
+.mini-dial { transition: opacity var(--t3) var(--e); }
+.mini .mini-go { transition: transform var(--t1) var(--e), background-color var(--t3) var(--e), border-color var(--t3) var(--e), box-shadow var(--t1) var(--e), color var(--t1) var(--e); }
+.mini .mini-exp { transition: opacity var(--t3) var(--e), background-color var(--t1) var(--e), color var(--t1) var(--e); }
+.mini--ex.is-dim:not(:hover):not(:focus-within), .win.is-mini.is-dim:not(:hover):not(:focus-within) { background: color-mix(in srgb, var(--bg) 60%, transparent); }
+.is-dim:not(:hover):not(:focus-within) :is(.mini-dial, .mini-exp, .mini-go:not(.key--accent) .ic) { opacity: .6; }
+.is-dim:not(:hover):not(:focus-within) .mini-go:not(.key--accent) { background-color: color-mix(in srgb, var(--raised) 60%, transparent); border-color: color-mix(in srgb, var(--line) 60%, transparent); box-shadow: none; }
+.mini-dial { position: relative; width: 32px; height: 32px; flex: none; }
+.mini-dial svg { display: block; width: 32px; height: 32px; }
+.mini-dial .led { position: absolute; left: 12px; top: 12px; }
+.mini-arc { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 0 360; }
+.mini-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mini-v { display: flex; align-items: baseline; overflow: hidden; white-space: nowrap; font: 400 18px/24px var(--mono); }
+.mini-u { font: 400 13px/20px var(--sans); color: var(--ink-2); }
+.mini-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 16px; color: var(--ink-2); }
+.mini-go { height: 32px; min-width: 76px; margin-right: -4px; padding: 0 10px; }
+.mini-go .ic { color: var(--ink-2); transition: opacity var(--t3) var(--e); }
+.mini-go.key--accent .ic { color: inherit; }
+
+/* ============ 14. Warning card ============ */
+.warn { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 16px; width: 300px; padding: 16px; border-radius: 8px; background: var(--bg); box-shadow: var(--shadow-win); }
+.warn-dial { width: 56px; height: 56px; }
+.warn-arc { fill: none; stroke: var(--accent); stroke-width: 2; }
+.warn-hand { stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; transform-box: view-box; transform-origin: 28px 28px; }
+.warn-hub { fill: var(--accent); stroke: none; }
+.warn-k { display: block; color: var(--ink-2); }
+.warn-keys { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.warn-keys .key { height: 36px; font-size: 13px; }
+
+/* ============ 15. Point picker ============ */
+.picker { position: fixed; inset: 0; z-index: 50; cursor: crosshair; }
+.picker-tag { position: fixed; left: 0; top: 0; display: flex; flex-direction: column; padding: 6px 10px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 11px; line-height: 16px; white-space: nowrap; pointer-events: none; }
+.picker-tag .mono { font-size: 12px; }
+
+/* ============ 16. Motion ============ */
+html.vt-reveal::view-transition-old(root), html.vt-reveal::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html.is-theming *, html.is-theming *::before, html.is-theming *::after { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-property: opacity, color, background-color, border-color, stroke, fill, visibility !important; scroll-behavior: auto !important; }
+  /* no blinking: a paused or pending LED becomes a steady hollow ring */
+  .led.is-blink { animation: none; background: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+}
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M8 3.5h8M9.5 3.5v5.7L6.5 13.5h11l-3-4.3V3.5M12 13.5V21"/></symbol>
+  <symbol id="i-mini" viewBox="0 0 24 24"><path d="M14 10l6-6M14 10V5.5M14 10h4.5M10 14l-6 6M10 14v4.5M10 14H5.5"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14.5 3.5h6v6M20.5 3.5L14 10M9.5 20.5h-6v-6M3.5 20.5L10 14"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M9.6 5.2l.7-2.6a9.7 9.7 0 0 1 3.4 0l.7 2.6a7.2 7.2 0 0 1 2.4 1.4l2.6-.7a9.7 9.7 0 0 1 1.7 2.9l-1.9 1.9a7.2 7.2 0 0 1 0 2.6l1.9 1.9a9.7 9.7 0 0 1-1.7 2.9l-2.6-.7a7.2 7.2 0 0 1-2.4 1.4l-.7 2.6a9.7 9.7 0 0 1-3.4 0l-.7-2.6a7.2 7.2 0 0 1-2.4-1.4l-2.6.7a9.7 9.7 0 0 1-1.7-2.9l1.9-1.9a7.2 7.2 0 0 1 0-2.6L2.9 8.6a9.7 9.7 0 0 1 1.7-2.9l2.6.7a7.2 7.2 0 0 1 2.4-1.4z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.5v8M7.18 7.25A7.5 7.5 0 1 0 16.82 7.25"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M19.39 10.7A7.5 7.5 0 1 1 14.57 4.95M13.1 2.2l1.47 2.75-2.85 1.2"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M10.89 4.02A8.5 8.5 0 1 0 19.98 13.11A6.8 6.8 0 0 1 10.89 4.02Z"/></symbol>
+  <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 3v18M19.79 7.5L4.21 16.5M19.79 16.5L4.21 7.5M10.01 7.52L12 5.6l1.99 1.92M14.88 8.04l2.66.76-.67 2.69M16.87 12.51l.67 2.69-2.66.76M13.99 16.48L12 18.4l-1.99-1.92M9.12 15.96l-2.66-.76.67-2.69M7.13 11.49L6.46 8.8l2.66-.76"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="1.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4.5H5.5A1.5 1.5 0 0 0 4 6v12a1.5 1.5 0 0 0 1.5 1.5H10M15.5 8l4 4-4 4M9.5 12h10"/></symbol>
+  <symbol id="i-aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3L20 20"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5.5 4h11l3.5 3.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4zM8 4v4h7V4M7.5 20v-5.5h9V20"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-caret" viewBox="0 0 24 24"><path d="M7 9.5l5 5 5-5"/></symbol>
+  <symbol id="i-caret-r" viewBox="0 0 24 24"><path d="M9.5 7l5 5-5 5"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M10.7 4.25a1.5 1.5 0 0 1 2.6 0l7.55 13.25a1.5 1.5 0 0 1-1.3 2.25H4.45a1.5 1.5 0 0 1-1.3-2.25zM12 9.5v4M12 16.75v.01"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5l7 2.6v5.4c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.1z"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.61 10.7A7.5 7.5 0 1 0 9.43 4.95M10.9 2.2L9.43 4.95l2.85 1.2"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M4 14.5v4A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-4M12 15V4M7.5 8.5L12 4l4.5 4.5"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M4 14.5v4A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-4M12 4v11M7.5 10.5L12 15l4.5-4.5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.3 3.4 5.2 3.4 8.5s-1.1 6.2-3.4 8.5c-2.3-2.3-3.4-5.2-3.4-8.5s1.1-6.2 3.4-8.5z"/></symbol>
+  <symbol id="i-plane" viewBox="0 0 24 24"><path d="M20.5 3.5L3.5 10l7 3.5 3.5 7zM10.5 13.5l10-10"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z"/></symbol>
+  <symbol id="i-pad" viewBox="0 0 24 24"><path d="M8 7.5h8a4.8 4.8 0 0 1 4.7 5.9l-.8 3.6a2.2 2.2 0 0 1-3.8.9L14 15.5h-4l-2.1 2.4a2.2 2.2 0 0 1-3.8-.9l-.8-3.6A4.8 4.8 0 0 1 8 7.5zM8.5 10.5v3M7 12h3M15.5 11v.01M17 13v.01"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5L12 12l8-4.5M12 12v9"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M6.5 4h11A1.5 1.5 0 0 1 19 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5v-13A1.5 1.5 0 0 1 6.5 4zM8.5 9h7M8.5 12.5h7M8.5 16h4.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
+  <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M9 9l10.5 3.9-4.6 1.8-1.8 4.6zM9 3.5v2.5M3.5 9H6M5.1 5.1l1.6 1.6"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v3.5M12 12l4-4"/></symbol>
+</svg>
+
+<header class="page">
+  <div>
+    <h1>C · Хронограф</h1>
+    <p>Каждая вкладка построена вокруг циферблата: тонкие риски, табличные цифры и оранжевая секундная стрелка&nbsp;— как у хронографа и авиаприбора.</p>
+  </div>
+  <div class="seg" role="radiogroup" aria-label="Тема страницы" data-bind="pageTheme">
+    <button type="button" role="radio" data-v="light">Светлая</button><button type="button" role="radio" data-v="dark">Тёмная</button>
+  </div>
+</header>
+
+<main class="stage" id="stage">
+  <figure class="exhibit">
+    <div class="slot">
+      <div class="win" id="win">
+        <div class="app" id="app">
+          <div class="titlebar">
+            <span class="wordmark"><svg class="ic" aria-hidden="true"><use href="#i-mark"/></svg>AFKit</span>
+            <button class="tb" id="btn-pin" type="button" aria-pressed="true" title="Поверх всех окон" aria-label="Поверх всех окон"><svg class="ic"><use href="#i-pin"/></svg></button>
+            <button class="tb" id="btn-mini" type="button" title="Мини-режим · F8" aria-label="Мини-режим"><svg class="ic"><use href="#i-mini"/></svg></button>
+            <button class="tb" id="btn-set" type="button" aria-pressed="false" title="Настройки" aria-label="Настройки"><svg class="ic"><use href="#i-gear"/></svg></button>
+            <span class="tb-sep" aria-hidden="true"></span>
+            <button class="tb" type="button" title="Свернуть" aria-label="Свернуть"><svg class="ic"><use href="#i-min"/></svg></button>
+            <button class="tb" type="button" title="Закрыть — свернуть в трей" aria-label="Закрыть"><svg class="ic"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="seg tabs" role="tablist" aria-label="Разделы" data-bind="tab">
+            <button type="button" role="tab" data-v="clicker">Кликер</button><button type="button" role="tab" data-v="power">Питание</button><button type="button" role="tab" data-v="proc">Процессы</button>
+          </div>
+
+          <div class="panes">
+            <!-- Clicker -->
+            <section class="pane" data-pane="clicker" role="tabpanel" aria-label="Кликер">
+              <div class="hero">
+                <div class="dial rhythm" id="rhythm" aria-hidden="true">
+                  <svg viewBox="0 0 128 128">
+                    <circle class="d-face" cx="64" cy="64" r="63.5"/>
+                    <path class="rh-track" id="rh-track"/>
+                    <path class="rh-band" id="rh-band"/>
+                    <g id="rh-ticks"></g>
+                    <line class="rh-bug" id="rh-bug" x1="64" y1="18" x2="64" y2="1.5"/>
+                    <line class="rh-marker" id="rh-marker" x1="64" y1="18" x2="64" y2="2"/>
+                  </svg>
+                  <span class="rh-value mono" id="ck-cps"></span>
+                  <span class="rh-mode">задано</span>
+                  <span class="dial-legend rh-legend">кликов/с</span>
+                </div>
+                <div class="hero-side">
+                  <div class="state"><span class="led led--ck" id="ck-led"></span><span class="state-t" id="ck-state">Остановлен</span><span class="state-rest" id="ck-rest"></span></div>
+                  <div class="readouts">
+                    <div><span class="ro-k">Клики</span><span class="ro-v mono" id="ck-count">0</span></div>
+                    <div><span class="ro-k">Время</span><span class="ro-v mono" id="ck-time">00:00:00</span></div>
+                  </div>
+                  <button class="key key--big key--ink" id="ck-go" type="button"><span id="ck-go-t">Старт</span><kbd>F6</kbd></button>
+                </div>
+              </div>
+              <div class="form scroll" id="ck-form">
+                <div class="plate-line">
+                  <span class="plate-k">Пресет</span>
+                  <button class="preset" id="preset-btn" type="button" aria-haspopup="menu" aria-expanded="false"><span id="preset-name">Без названия</span><svg class="ic"><use href="#i-caret"/></svg></button>
+                  <span class="leader" aria-hidden="true"></span>
+                  <button class="key key--ghost" id="preset-save" type="button"><svg class="ic"><use href="#i-save"/></svg><span>Сохранить</span></button>
+                  <div class="menu" id="preset-menu" role="menu" hidden></div>
+                </div>
+                <div class="row row--gap">
+                  <span class="row-k">Цель</span>
+                  <div class="ctl"><div class="seg" role="radiogroup" aria-label="Цель" data-bind="ck.target"><button type="button" role="radio" data-v="cursor">Под курсором</button><button type="button" role="radio" data-v="point">В точке</button></div></div>
+                </div>
+                <div class="row" id="ck-point" hidden>
+                  <span aria-hidden="true"></span>
+                  <div class="ctl">
+                    <label class="field field--xy"><span class="pre">X</span><input data-num="ck.x" inputmode="numeric" aria-label="X"></label>
+                    <label class="field field--xy"><span class="pre">Y</span><input data-num="ck.y" inputmode="numeric" aria-label="Y"></label>
+                    <button class="key" id="ck-pick" type="button">Выбрать</button>
+                  </div>
+                  <span class="hint row-hint">F7&nbsp;— запомнить позицию курсора</span>
+                </div>
+                <div class="row row--gap">
+                  <span class="row-k">Кнопка мыши</span>
+                  <div class="ctl"><div class="seg" role="radiogroup" aria-label="Кнопка мыши" data-bind="ck.button"><button type="button" role="radio" data-v="left">Левая</button><button type="button" role="radio" data-v="right">Правая</button><button type="button" role="radio" data-v="middle">Средняя</button></div></div>
+                </div>
+                <div class="row">
+                  <span class="row-k">Клик</span>
+                  <div class="ctl"><div class="seg" role="radiogroup" aria-label="Клик" data-bind="ck.kind"><button type="button" role="radio" data-v="single">Одинарный</button><button type="button" role="radio" data-v="double">Двойной</button></div></div>
+                </div>
+                <div class="row row--gap">
+                  <span class="row-k">Интервал</span>
+                  <div class="ctl">
+                    <label class="field field--num"><input data-num="ck.interval" inputmode="decimal" aria-label="Интервал"></label>
+                    <div class="seg seg--unit" role="radiogroup" aria-label="Единицы интервала" data-bind="ck.intUnit"><button type="button" role="radio" data-v="ms">мс</button><button type="button" role="radio" data-v="s">с</button></div>
+                    <span class="hint" id="ck-rate"></span>
+                  </div>
+                </div>
+                <div class="row">
+                  <span class="row-k">Разброс</span>
+                  <div class="ctl">
+                    <label class="field field--num"><span class="pre">±</span><input data-num="ck.offset" inputmode="decimal" aria-label="Разброс интервала"></label>
+                    <div class="seg seg--unit" role="radiogroup" aria-label="Единицы разброса" data-bind="ck.offUnit"><button type="button" role="radio" data-v="ms">мс</button><button type="button" role="radio" data-v="s">с</button></div>
+                  </div>
+                </div>
+                <div class="row">
+                  <span class="row-k">Разброс позиции</span>
+                  <div class="ctl"><label class="field field--num"><span class="pre">±</span><input data-num="ck.jitter" inputmode="numeric" aria-label="Разброс позиции"><span class="unit">px</span></label></div>
+                </div>
+                <div class="row row--gap row--stop">
+                  <span class="row-k">Остановка</span>
+                  <div class="ctl">
+                    <span class="field tfield" data-tf="ck.stopTime" data-fmt="hms" id="ck-stop-time" hidden></span>
+                    <label class="field field--wide" id="ck-stop-n" hidden><input data-num="ck.stopClicks" inputmode="numeric" aria-label="Число кликов"><span class="unit">кликов</span></label>
+                  </div>
+                  <div class="seg seg--full" role="radiogroup" aria-label="Остановка" data-bind="ck.stop"><button type="button" role="radio" data-v="manual">Пока не остановлю</button><button type="button" role="radio" data-v="time">Через время</button><button type="button" role="radio" data-v="clicks">После N кликов</button></div>
+                </div>
+                <div class="more">
+                  <button class="more-btn" id="more-btn" type="button" aria-expanded="false" aria-controls="more-body"><svg class="ic"><use href="#i-caret-r"/></svg><span>Дополнительно</span><span class="hint more-sum" id="more-sum"></span></button>
+                  <div class="more-body" id="more-body" hidden>
+                    <div class="row row--r"><span class="row-k">Длительность нажатия</span><label class="field field--num"><input data-num="ck.hold" inputmode="numeric" aria-label="Длительность нажатия"><span class="unit">мс</span></label></div>
+                    <div class="row row--r"><span class="row-k">Задержка старта</span><label class="field field--num"><input data-num="ck.delay" inputmode="numeric" aria-label="Задержка старта"><span class="unit">с</span></label></div>
+                    <div class="row row--r"><span class="row-k">Пауза при движении мыши<span class="hint">только в режиме «В точке»</span></span><button class="toggle" type="button" role="switch" data-bind="ck.pauseMove" aria-label="Пауза при движении мыши"></button></div>
+                    <div class="row row--r" id="ck-resume"><span class="hint">продолжить через</span><label class="field field--num"><input data-num="ck.resume" inputmode="numeric" aria-label="Продолжить через"><span class="unit">с</span></label></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Power -->
+            <section class="pane" data-pane="power" role="tabpanel" aria-label="Питание" hidden>
+              <div class="pw" id="pw">
+                <div class="pw-hero">
+                  <div class="dial bezel" id="bezel">
+                    <svg viewBox="0 0 272 272" aria-hidden="true">
+                      <circle class="d-face" cx="136" cy="136" r="135.5"/>
+                      <g id="bz-ticks"></g>
+                      <circle class="bz-track" cx="136" cy="136" r="111"/>
+                      <circle class="bz-arc" id="bz-arc" cx="136" cy="136" r="111" pathLength="360" transform="rotate(-90 136 136)"/>
+                      <circle class="bz-plate" cx="136" cy="136" r="105"/>
+                      <g class="bz-hand" id="bz-hand"><line x1="136" y1="29" x2="136" y2="5"/></g>
+                    </svg>
+                    <div class="bz-set">
+                      <span class="tfield tfield--dial" data-tf="pw.dur" data-fmt="hms" id="pw-dur"></span>
+                      <span class="tfield tfield--dial" data-tf="pw.at" data-fmt="hm" id="pw-atf" hidden></span>
+                    </div>
+                    <div class="bz-count" id="bz-count">
+                      <svg class="ic ic--20" aria-hidden="true"><use id="bz-icon" href="#i-power"/></svg>
+                      <span class="roll" id="pw-roll"></span>
+                      <span class="bz-line" id="pw-line"></span>
+                    </div>
+                  </div>
+                  <div class="pw-side">
+                    <div class="caption" id="pw-when-k">Когда</div>
+                    <div class="seg" role="radiogroup" aria-labelledby="pw-when-k" data-bind="pw.mode"><button type="button" role="radio" data-v="in">Через</button><button type="button" role="radio" data-v="at">В</button></div>
+                    <div class="chips" id="pw-chips">
+                      <button class="chip" type="button" data-dur="900">15&nbsp;мин</button><button class="chip" type="button" data-dur="1800">30&nbsp;мин</button><button class="chip" type="button" data-dur="3600">1&nbsp;ч</button><button class="chip" type="button" data-dur="7200">2&nbsp;ч</button>
+                    </div>
+                    <p class="pw-when" id="pw-when" hidden></p>
+                    <button class="key key--big key--ink" id="pw-arm" type="button"><span>Завести</span></button>
+                  </div>
+                </div>
+                <div class="pw-form">
+                  <div class="block">
+                    <div class="caption">Действие</div>
+                    <div class="acts" role="radiogroup" aria-label="Действие" data-bind="pw.action">
+                      <button class="act" type="button" role="radio" data-v="shutdown"><svg class="ic"><use href="#i-power"/></svg>Выключение</button>
+                      <button class="act" type="button" role="radio" data-v="restart"><svg class="ic"><use href="#i-restart"/></svg>Перезагрузка</button>
+                      <button class="act" type="button" role="radio" data-v="sleep"><svg class="ic"><use href="#i-moon"/></svg>Сон</button>
+                      <button class="act" type="button" role="radio" data-v="hibernate"><svg class="ic"><use href="#i-snow"/></svg>Гибернация</button>
+                      <button class="act" type="button" role="radio" data-v="lock"><svg class="ic"><use href="#i-lock"/></svg>Блокировка</button>
+                      <button class="act" type="button" role="radio" data-v="logout"><svg class="ic"><use href="#i-out"/></svg>Выход</button>
+                    </div>
+                  </div>
+                  <div class="row row--r" id="pw-force-row">
+                    <span class="row-k">Принудительно<span class="hint">закрыть программы без сохранения</span></span>
+                    <button class="toggle" id="pw-force" type="button" role="switch" data-bind="pw.force" aria-label="Принудительно"></button>
+                  </div>
+                  <div class="block">
+                    <div class="caption">Не давать уснуть</div>
+                    <div class="seg seg--full" role="radiogroup" aria-label="Не давать уснуть" data-bind="pw.awake"><button type="button" role="radio" data-v="off">Выкл</button><button type="button" role="radio" data-v="timer">Пока заведён таймер</button><button type="button" role="radio" data-v="always">Всегда</button></div>
+                  </div>
+                </div>
+                <div class="pw-keys">
+                  <button class="key key--mid" id="pw-pause" type="button">Пауза</button>
+                  <button class="key key--mid" id="pw-add" type="button">+10&nbsp;мин</button>
+                  <button class="key key--mid" id="pw-cancel" type="button">Отмена</button>
+                </div>
+                <p class="hint pw-spec" id="pw-spec"></p>
+              </div>
+            </section>
+
+            <!-- Processes -->
+            <section class="pane" data-pane="proc" role="tabpanel" aria-label="Процессы" hidden>
+              <div class="plate">
+                <div class="plate-row">
+                  <label class="field field--search" id="pr-search"><svg class="ic"><use href="#i-search"/></svg><input id="pr-q" placeholder="Поиск процесса" aria-label="Поиск процесса" autocomplete="off"></label>
+                  <div class="plate-pick" id="pr-pick" hidden>Кликните по окну…<span class="hint"><kbd>Esc</kbd>— отмена</span></div>
+                  <button class="key" id="pr-aim" type="button" aria-pressed="false"><svg class="ic"><use href="#i-aim"/></svg>Прицел</button>
+                </div>
+                <div class="plate-head" id="pr-head"><button class="ph" type="button" data-sort="name" aria-pressed="false" title="Сортировать по имени">Процесс<svg class="ic" aria-hidden="true"><use href="#i-caret"/></svg></button><span>PID</span><button class="ph" type="button" data-sort="mem" aria-pressed="true" data-dir="desc" title="Сортировать по памяти"><svg class="ic" aria-hidden="true"><use href="#i-caret"/></svg>Память</button></div>
+              </div>
+              <div class="plist scroll" id="plist">
+                <div id="prows"></div>
+                <p class="foot">Системные процессы скрыты: <span class="mono">14</span></p>
+                <div class="sched" id="sched">
+                  <div class="caption">Запланировано</div>
+                  <div id="sched-rows"></div>
+                </div>
+              </div>
+              <div class="actp" id="actp" aria-label="Завершение процесса">
+                <div class="actp-head">
+                  <svg class="ic ic--20" aria-hidden="true"><use id="ap-icon" href="#i-cube"/></svg>
+                  <div class="actp-title"><b id="ap-name"></b><span class="hint" id="ap-meta"></span></div>
+                  <button class="tb" id="ap-close" type="button" aria-label="Закрыть"><svg class="ic"><use href="#i-x"/></svg></button>
+                </div>
+                <p class="hint actp-warn" id="ap-warn" hidden><svg class="ic"><use href="#i-warn"/></svg>Оболочка Windows перезапустится</p>
+                <div class="caption">Способ</div>
+                <div class="seg seg--full" role="radiogroup" aria-label="Способ" data-bind="pr.method"><button type="button" role="radio" data-v="soft">Мягко, затем принудительно</button><button type="button" role="radio" data-v="force">Сразу принудительно</button></div>
+                <div class="actp-row">
+                  <span id="ap-wait" class="ctl"><span class="actp-k">Ждать</span><label class="field field--num"><input data-num="pr.wait" inputmode="numeric" aria-label="Ждать"><span class="unit">с</span></label></span>
+                  <span class="push">Вместе с дочерними<button class="toggle" type="button" role="switch" data-bind="pr.tree" aria-label="Вместе с дочерними"></button></span>
+                </div>
+                <div class="actp-row">
+                  <span class="actp-k">Когда</span>
+                  <div class="seg" role="radiogroup" aria-label="Когда" data-bind="pr.when"><button type="button" role="radio" data-v="now">Сейчас</button><button type="button" role="radio" data-v="in">Через</button><button type="button" role="radio" data-v="at">В</button></div>
+                  <span class="field tfield" data-tf="pr.dur" data-fmt="hms" id="ap-dur" hidden></span>
+                  <span class="field tfield" data-tf="pr.at" data-fmt="hm" id="ap-at" hidden></span>
+                </div>
+                <button class="key key--big key--accent hold" id="ap-go" type="button"><span class="hold-fill"></span><span class="hold-t" id="ap-go-t">Завершить</span><span class="hold-h" id="ap-go-h">удерживать</span></button>
+              </div>
+            </section>
+          </div>
+
+          <footer class="strip" id="strip"></footer>
+
+          <section class="settings" id="settings" aria-label="Настройки">
+            <div class="set-head"><span>Настройки</span><button class="tb" id="set-close" type="button" aria-label="Закрыть настройки"><svg class="ic"><use href="#i-x"/></svg></button></div>
+            <div class="set-body scroll">
+              <div class="caption">Интерфейс</div>
+              <div class="row"><span class="row-k">Тема</span><div class="ctl"><div class="seg" role="radiogroup" aria-label="Тема" data-bind="themePref"><button type="button" role="radio" data-v="system">Системная</button><button type="button" role="radio" data-v="light">Светлая</button><button type="button" role="radio" data-v="dark">Тёмная</button></div></div></div>
+              <div class="row"><span class="row-k">Язык</span><div class="ctl"><div class="seg" role="radiogroup" aria-label="Язык" data-bind="opt.lang"><button type="button" role="radio" data-v="system">Системный</button><button type="button" role="radio" data-v="ru">Русский</button><button type="button" role="radio" data-v="en">English</button></div></div></div>
+              <div class="caption">Окно</div>
+              <div class="row row--r"><span class="row-k">Поверх всех окон</span><button class="toggle" type="button" role="switch" data-bind="pinned" aria-label="Поверх всех окон"></button></div>
+              <div class="row row--r"><span class="row-k">Приглушать мини-плашку</span><button class="toggle" type="button" role="switch" data-bind="dimMini" aria-label="Приглушать мини-плашку"></button></div>
+              <div class="row"><span class="row-k">Кнопка <svg class="ic" aria-label="закрыть"><use href="#i-x"/></svg></span><div class="ctl"><div class="seg" role="radiogroup" aria-label="Кнопка закрыть" data-bind="opt.close"><button type="button" role="radio" data-v="tray">В трей</button><button type="button" role="radio" data-v="exit">Выход</button></div></div></div>
+              <div class="caption">Запуск</div>
+              <div class="row row--r"><span class="row-k">Запускать вместе с Windows</span><button class="toggle" type="button" role="switch" data-bind="opt.autostart" aria-label="Запускать вместе с Windows"></button></div>
+              <div class="caption">Горячие клавиши</div>
+              <div class="hk"><span>Старт/стоп кликера</span><button class="hk-keys" type="button" aria-label="Изменить сочетание"><kbd>F6</kbd></button></div>
+              <div class="hk"><span>Запомнить позицию курсора</span><button class="hk-keys" type="button" aria-label="Изменить сочетание"><kbd>F7</kbd></button></div>
+              <div class="hk"><span>Мини-режим</span><button class="hk-keys" type="button" aria-label="Изменить сочетание"><kbd>F8</kbd></button></div>
+              <div class="hk"><span>Завершить активное окно</span><button class="hk-keys" type="button" aria-label="Изменить сочетание"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>F4</kbd></button></div>
+              <div class="caption">Права</div>
+              <button class="key set-wide" type="button"><svg class="ic"><use href="#i-shield"/></svg>Перезапустить от администратора</button>
+              <div class="caption">Данные</div>
+              <div class="keys2">
+                <button class="key" type="button"><svg class="ic"><use href="#i-export"/></svg>Экспорт</button>
+                <button class="key" type="button"><svg class="ic"><use href="#i-import"/></svg>Импорт</button>
+              </div>
+              <button class="key set-wide set-reset" id="set-reset" type="button"><span class="hold-fill"></span><svg class="ic"><use href="#i-reset"/></svg><span class="hold-t">Сбросить настройки</span><span class="hold-h">удерживать</span></button>
+              <p class="set-ver mono">AFKit 1.0.0</p>
+            </div>
+          </section>
+        </div>
+        <div class="mini mini--in" data-mini></div>
+      </div>
+    </div>
+    <figcaption>Главное окно <span class="mono">380×620</span></figcaption>
+  </figure>
+
+  <div class="stage-side">
+    <figure class="exhibit">
+      <div class="ex-pair">
+        <div class="mini mini--ex" data-mini></div>
+        <div class="mini mini--ex" data-mini data-dim></div>
+      </div>
+      <figcaption>Мини-плашка <span class="mono">300×52</span></figcaption>
+      <p class="hint ex-note" id="dim-note">Нижняя приглушена до 60&nbsp;%, пока курсор не над ней; показания и подписи не гаснут.</p>
+    </figure>
+    <figure class="exhibit">
+      <div class="warn" id="warn" role="alertdialog" aria-labelledby="warn-k">
+        <div class="dial warn-dial" aria-hidden="true">
+          <svg viewBox="0 0 56 56">
+            <circle class="d-face" cx="28" cy="28" r="27.5"/>
+            <g id="warn-ticks"></g>
+            <circle class="warn-arc" id="warn-arc" cx="28" cy="28" r="18" pathLength="360" transform="rotate(-90 28 28)"/>
+            <line class="warn-hand" id="warn-hand" x1="28" y1="31" x2="28" y2="7"/>
+            <circle class="warn-hub" cx="28" cy="28" r="2.5"/>
+          </svg>
+        </div>
+        <div><span class="warn-k" id="warn-k">Выключение через</span><span class="roll roll--24" id="warn-roll"></span></div>
+        <div class="warn-keys"><button class="key" type="button" data-warn>Отмена</button><button class="key" type="button" data-warn>+10&nbsp;мин</button></div>
+      </div>
+      <figcaption>Предупреждение за <span class="mono">30&nbsp;с</span></figcaption>
+    </figure>
+  </div>
+</main>
+
+<template id="tpl-mini">
+  <div class="mini-dial"><svg viewBox="0 0 32 32" aria-hidden="true"><circle class="d-face" cx="16" cy="16" r="15.5"/><g class="mini-ticks"></g><circle class="mini-arc" cx="16" cy="16" r="11" pathLength="360" transform="rotate(-90 16 16)"/></svg><span class="led"></span></div>
+  <div class="mini-text"><span class="mini-v"><span class="mini-n"></span><span class="mini-u"></span></span><span class="mini-k"></span></div>
+  <button class="key mini-go" type="button" aria-label="Старт кликера (F6)" title="Старт кликера · F6"><svg class="ic" aria-hidden="true"><use href="#i-cursor"/></svg><span>Старт</span></button>
+  <button class="tb mini-exp" type="button" aria-label="Развернуть" title="Развернуть"><svg class="ic"><use href="#i-expand"/></svg></button>
+</template>
+
+<script>
+(() => {
+'use strict';
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const E = 'cubic-bezier(.2,.8,.2,1)', NB = ' ';
+const mqReduce = matchMedia('(prefers-reduced-motion: reduce)'), mqDark = matchMedia('(prefers-color-scheme: dark)');
+const reduced = () => mqReduce.matches;
+const now = () => performance.now();
+const pad = n => String(n).padStart(2, '0');
+const hms = s => { s = Math.max(0, Math.floor(s)); return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s % 3600 / 60)) + ':' + pad(s % 60); };
+const hm = (h, m) => pad(h) + ':' + pad(m);
+const grp = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, NB);
+const dec = (x, d) => x.toFixed(d).replace('.', ',');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many; };
+const setText = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
+const P = (c, r, deg) => { const a = (deg - 90) * Math.PI / 180; return [+(c + r * Math.cos(a)).toFixed(2), +(c + r * Math.sin(a)).toFixed(2)]; };
+const arcD = (c, r, a0, a1) => { const [x0, y0] = P(c, r, a0), [x1, y1] = P(c, r, a1); return `M${x0} ${y0}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`; };
+const tick = (c, r0, r1, a, cls) => { const [x0, y0] = P(c, r0, a), [x1, y1] = P(c, r1, a); return `<line class="${cls}" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}"/>`; };
+const fade = els => { if (!els.length) return; els.forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: 60, easing: E, fill: 'backwards' })); };
+
+/* ---------- state ---------- */
+const S = {
+  tab: 'clicker', themePref: 'system', pageTheme: 'light', pinned: true, dimMini: true, mini: false, settings: false, preset: 'Без названия',
+  opt: { lang: 'system', close: 'tray', autostart: false },
+  ck: { target: 'cursor', x: 1280, y: 720, button: 'left', kind: 'single', interval: 100, intUnit: 'ms', offset: 15, offUnit: 'ms', jitter: 3,
+        stop: 'manual', stopTime: 600, stopClicks: 500, hold: 10, delay: 0, pauseMove: true, resume: 2,
+        state: 'stopped', clicks: 0, elapsed: 0, rate: null, t0: 0, next: 0, hist: [], lastGap: 100, pausedAt: 0, pauseAcc: 0, resumeAt: 0, startAt: 0, markAt: 0 },
+  pw: { action: 'shutdown', force: false, mode: 'in', dur: 3600, at: [23, 30], awake: 'off', armed: false, paused: false, end: 0, left: 0, total: 0 },
+  pr: { sel: null, method: 'soft', wait: 5, tree: false, when: 'now', dur: 600, at: [23, 30], picking: false, q: '', sort: 'mem', dir: 'desc' },
+  kills: [],
+};
+const ck = S.ck, pw = S.pw, pr = S.pr;
+const get = p => p.split('.').reduce((o, k) => o[k], S);
+const set = (p, v) => { const k = p.split('.'), last = k.pop(); k.reduce((o, x) => o[x], S)[last] = v; };
+
+const ACT = { shutdown: ['Выключение', 'i-power', 1], restart: ['Перезагрузка', 'i-restart', 1], sleep: ['Сон', 'i-moon', 0], hibernate: ['Гибернация', 'i-snow', 0], lock: ['Блокировка', 'i-lock', 0], logout: ['Выход', 'i-out', 1] };
+// instances of one exe: memory falls off geometrically, PIDs are multiples of 4, only the first ones own a window
+const kidsOf = (n, total, pid0, titles) => {
+  const w = Array.from({ length: n }, (_, i) => .78 ** i), sum = w.reduce((a, b) => a + b, 0);
+  return w.map((x, i) => ({ pid: pid0 + 4 * (i * 9 + i * i % 7), mb: Math.max(4, Math.round(total * x / sum)), title: titles[i] || '' }));
+};
+const PROCS = [
+  { id: 'chrome', name: 'chrome.exe', icon: 'i-globe', kids: kidsOf(24, 1843, 11240, ['YouTube — Google Chrome']) },
+  { id: 'telegram', name: 'Telegram.exe', pid: 7428, mb: 212, icon: 'i-plane' },
+  { id: 'discord', name: 'Discord.exe', icon: 'i-chat', kids: kidsOf(5, 640, 15032, ['Discord']) },
+  { id: 'steam', name: 'steam.exe', icon: 'i-pad', kids: kidsOf(3, 310, 5512, ['Steam']) },
+  { id: 'roblox', name: 'RobloxPlayerBeta.exe', pid: 18872, mb: 1126, icon: 'i-cube', title: 'Roblox' },
+  { id: 'notepad', name: 'notepad.exe', pid: 9316, mb: 14, icon: 'i-note' },
+  { id: 'explorer', name: 'explorer.exe', pid: 6024, mb: 98, icon: 'i-folder', warn: 'Оболочка Windows перезапустится' },
+];
+const PRESETS = [
+  { name: 'Без названия', interval: 100, intUnit: 'ms', offset: 15, offUnit: 'ms', kind: 'single' },
+  { name: 'Фарм', interval: 1500, intUnit: 's', offset: 300, offUnit: 'ms', kind: 'single' },
+  { name: 'Быстрый', interval: 20, intUnit: 'ms', offset: 0, offUnit: 'ms', kind: 'single' },
+  { name: 'Двойной', interval: 250, intUnit: 'ms', offset: 20, offUnit: 'ms', kind: 'double' },
+];
+
+/* ---------- spring curve for switches (stiffness 500, damping 35) ---------- */
+if (CSS.supports('transition-timing-function', 'linear(0, 1)')) {
+  const w0 = Math.sqrt(500), z = 35 / (2 * w0), wd = w0 * Math.sqrt(1 - z * z), pts = [];
+  for (let i = 0; i <= 30; i++) { const t = .3 * i / 30; pts.push((1 - Math.exp(-z * w0 * t) * (Math.cos(wd * t) + z * w0 / wd * Math.sin(wd * t))).toFixed(3)); }
+  pts[30] = '1';
+  document.documentElement.style.setProperty('--spring', `linear(${pts.join(',')})`);
+}
+
+/* ---------- segmented controls & toggles ---------- */
+function syncSeg(p) {
+  const v = String(get(p));
+  $$(`[data-bind="${p}"]`).forEach(g => $$('[data-v]', g).forEach(b => b.setAttribute(b.getAttribute('role') === 'tab' ? 'aria-selected' : 'aria-checked', String(b.dataset.v === v))));
+}
+function syncToggle(p) { $$(`.toggle[data-bind="${p}"]`).forEach(t => t.setAttribute('aria-checked', String(!!get(p)))); }
+function choose(p, v, e) {
+  if (p === 'pageTheme' || p === 'themePref') return setTheme(v, e);
+  if (p === 'tab') return setTab(v);
+  if (String(get(p)) === v) return;
+  set(p, v); syncSeg(p); HOOK[p]?.();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-bind] [data-v]');
+  if (b && !b.disabled) return choose(b.closest('[data-bind]').dataset.bind, b.dataset.v, e);
+  const t = e.target.closest('.toggle[data-bind]');
+  if (t && !t.disabled) { const p = t.dataset.bind; set(p, !get(p)); syncToggle(p); HOOK[p]?.(); }
+});
+
+/* ---------- number fields: arrows and wheel step the value ---------- */
+const NUM = {
+  'ck.interval': { min: 1, max: 3600000, unit: 'ck.intUnit', step: [10, 100] },
+  'ck.offset': { min: 0, max: 600000, unit: 'ck.offUnit', step: [5, 100] },
+  'ck.jitter': { min: 0, max: 50, step: [1] }, 'ck.x': { min: -32768, max: 32767, step: [1] }, 'ck.y': { min: -32768, max: 32767, step: [1] },
+  'ck.stopClicks': { min: 1, max: 999999999, step: [50], g: 1 }, 'ck.hold': { min: 0, max: 500, step: [5] }, 'ck.delay': { min: 0, max: 10, step: [1] },
+  'ck.resume': { min: 1, max: 60, step: [1] }, 'pr.wait': { min: 1, max: 60, step: [1] },
+};
+const inSec = p => NUM[p].unit && get(NUM[p].unit) === 's';
+const fmtS = ms => (ms / 1000).toFixed(3).replace(/\.?0+$/, '').replace('.', ',');
+const fmtVal = (ms, u) => u === 's' ? fmtS(ms) + NB + 'с' : ms + NB + 'мс';
+function numShow(inp) { const p = inp.dataset.num, v = get(p); inp.value = inSec(p) ? fmtS(v) : NUM[p].g ? grp(v) : String(v); }
+const numShowAll = p => $$(`[data-num="${p}"]`).forEach(numShow);
+function numSet(p, v) { const c = NUM[p]; set(p, clamp(Math.round(v), c.min, c.max)); numShowAll(p); HOOK[p]?.(); }
+function numStep(p, d, big) { const c = NUM[p]; numSet(p, get(p) + d * (inSec(p) ? c.step[1] : c.step[0]) * (big ? 10 : 1)); }
+$$('[data-num]').forEach(inp => {
+  const p = inp.dataset.num;
+  inp.addEventListener('change', () => { const v = parseFloat(inp.value.replace(/\s/g, '').replace(',', '.')); if (!isFinite(v)) return numShow(inp); numSet(p, inSec(p) ? v * 1000 : v); });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); numStep(p, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey); }
+    else if (e.key === 'Enter') inp.blur();
+  });
+  inp.addEventListener('wheel', e => { if (document.activeElement !== inp) return; e.preventDefault(); numStep(p, e.deltaY < 0 ? 1 : -1, e.shiftKey); }, { passive: false });
+  numShow(inp);
+});
+
+/* ---------- time fields (чч:мм:сс / чч:мм), stepped per part ---------- */
+const TFMAX = 99 * 3600 + 59 * 60 + 59, UNITS = ['ч', 'мин', 'с'], NAMES = ['часы', 'минуты', 'секунды'];
+const tfParts = el => { const v = get(el.dataset.tf); return el.dataset.fmt === 'hms' ? [Math.floor(v / 3600), Math.floor(v % 3600 / 60), v % 60] : [...v]; };
+function tfRender(el) { const parts = tfParts(el); $$('[data-part]', el).forEach((s, i) => { setText(s, pad(parts[i])); s.setAttribute('aria-valuenow', parts[i]); }); }
+function tfSave(el, parts, raw) {
+  const p = el.dataset.tf;
+  if (el.dataset.fmt === 'hms') set(p, clamp(raw ?? parts[0] * 3600 + parts[1] * 60 + parts[2], 0, TFMAX));
+  else set(p, [(parts[0] % 24 + 24) % 24, (parts[1] % 60 + 60) % 60]);
+  $$(`[data-tf="${p}"]`).forEach(tfRender); HOOK[p]?.();
+}
+function tfStep(el, i, d) { if (el.dataset.fmt === 'hms') tfSave(el, null, get(el.dataset.tf) + d * [3600, 60, 1][i]); else { const parts = tfParts(el); parts[i] += d; tfSave(el, parts); } }
+$$('.tfield').forEach(el => {
+  const n = el.dataset.fmt === 'hms' ? 3 : 2;
+  el.innerHTML = NAMES.slice(0, n).map((nm, i) => `<span class="tf-part" data-part="${i}" data-unit="${UNITS[i]}" tabindex="0" role="spinbutton" aria-label="${nm}"></span>`).join('<span class="tf-sep">:</span>');
+  let buf = '', bufI = -1;
+  el.addEventListener('keydown', e => {
+    const part = e.target.closest('[data-part]'); if (!part) return;
+    const i = +part.dataset.part;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); buf = ''; tfStep(el, i, e.key === 'ArrowUp' ? 1 : -1); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); $(`[data-part="${i + (e.key === 'ArrowRight' ? 1 : -1)}"]`, el)?.focus(); }
+    else if (/^\d$/.test(e.key)) {
+      e.preventDefault(); if (bufI !== i) buf = ''; bufI = i; buf = (buf + e.key).slice(-2);
+      const parts = tfParts(el); parts[i] = Math.min(+buf, i ? 59 : el.dataset.fmt === 'hms' ? 99 : 23); tfSave(el, parts);
+      if (buf.length === 2) { buf = ''; $(`[data-part="${i + 1}"]`, el)?.focus(); }
+    }
+  });
+  el.addEventListener('focusout', () => { buf = ''; });
+  el.addEventListener('wheel', e => { const part = e.target.closest('[data-part]'); if (!part || document.activeElement !== part) return; e.preventDefault(); tfStep(el, +part.dataset.part, e.deltaY < 0 ? 1 : -1); }, { passive: false });
+  tfRender(el);
+});
+
+/* ---------- rolling digits ---------- */
+function setRoller(el, str) {
+  const prev = el._v; if (prev === str) return; el._v = str;
+  if (!prev || prev.length !== str.length) { el.innerHTML = [...str].map(c => `<span class="dg${c === ':' ? ' dg--sep' : ''}"><span>${c}</span></span>`).join(''); return; }
+  const k = +str.replace(/\D/g, '') > +prev.replace(/\D/g, '') ? 1 : -1;
+  [...str].forEach((c, i) => {
+    if (c === prev[i]) return;
+    const slot = el.children[i], cur = slot.lastElementChild, nu = document.createElement('span');
+    nu.textContent = c; slot.append(nu);
+    if (reduced()) { cur.remove(); nu.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 }); return; }
+    nu.animate([{ transform: `translateY(${k * 100}%)` }, { transform: 'none' }], { duration: 240, easing: E });
+    cur.animate([{ transform: 'none' }, { transform: `translateY(${-k * 100}%)` }], { duration: 240, easing: E }).onfinish = () => cur.remove();
+  });
+}
+
+/* ---------- dial construction ---------- */
+const rateDeg = r => -120 + 80 * (Math.log10(clamp(r, .1, 100)) + 1);
+function buildDials() {
+  let s = '';
+  for (let d = -1; d <= 2; d++) for (let m = 1; m <= 9; m++) {
+    const v = m * 10 ** d; if (v > 100.01) break;
+    const a = rateDeg(v), major = m === 1;
+    s += tick(64, major ? 49 : m === 5 ? 52 : 54, 58, a, major ? 'd-tick d-tick--major' : 'd-tick');
+    if (major) { const [x, y] = P(64, 34, a); s += `<text class="d-num" x="${x}" y="${y}">${String(+v.toFixed(1)).replace('.', ',')}</text>`; }
+  }
+  $('#rh-ticks').innerHTML = s;
+  $('#rh-track').setAttribute('d', arcD(64, 61, -120, 120));
+  s = ''; for (let k = 0; k < 60; k++) s += tick(136, k % 5 ? 123 : 116, 130, k * 6, k % 5 ? 'd-tick' : 'd-tick d-tick--major');
+  $('#bz-ticks').innerHTML = s;
+  s = ''; for (let k = 0; k < 30; k++) s += tick(28, k % 5 ? 23.5 : 21, 26, k * 12, k % 5 ? 'd-tick' : 'd-tick d-tick--major');
+  $('#warn-ticks').innerHTML = s;
+}
+
+/* ---------- clicker ---------- */
+const ckEl = { led: $('#ck-led'), state: $('#ck-state'), rest: $('#ck-rest'), count: $('#ck-count'), time: $('#ck-time'), cps: $('#ck-cps'), go: $('#ck-go'), goT: $('#ck-go-t'), dial: $('#rhythm'), marker: $('#rh-marker') };
+/* set rate, trimmed: 10 · 4 · 2,5 · 0,67 */
+const fmtRate = r => r < .005 ? '<' + NB + '0,01' : r >= 9.95 ? grp(r) : dec(r, r >= .995 ? 1 : 2).replace(/,?0+$/, '');
+/* measured rate: precision fixed per decade (10 · 4,0 · 0,67), so digits never come and go between updates;
+   the decade switches with 5 % hysteresis, so a rate hovering at 10 does not flap between «9,9» and «10» */
+const decOf = r => r >= 9.95 ? 0 : r >= .995 ? 1 : 2;
+function fmtLive(r) {
+  const a = decOf(r * 1.05), b = decOf(r / 1.05);
+  if (a === b || ck.dp == null) ck.dp = a === b ? a : decOf(r);
+  return ck.dp ? dec(r, ck.dp) : grp(r);
+}
+const clicksWord = (r, s) => s.includes(',') ? 'клика' : plural(Math.round(r), 'клик', 'клика', 'кликов');
+const atRest = () => ck.state === 'stopped' || ck.state === 'arming';
+function renderRhythmSet() {
+  const lo = 1000 / (ck.interval + ck.offset), hi = 1000 / Math.max(1, ck.interval - ck.offset), rate = 1000 / ck.interval;
+  $('#rh-bug').style.transform = `rotate(${rateDeg(rate).toFixed(2)}deg)`;
+  const a0 = rateDeg(lo), a1 = Math.max(rateDeg(hi), a0 + .05), d = arcD(64, 61, a0, a1), band = $('#rh-band');
+  band.setAttribute('d', d); band.style.d = `path("${d}")`; band.style.opacity = ck.offset ? 1 : 0;
+  const r = fmtRate(rate);
+  setText($('#ck-rate'), '≈' + NB + r + NB + clicksWord(rate, r) + '/с');
+  if (atRest()) setText(ckEl.cps, r);
+}
+function ckToggle() { ck.state === 'stopped' ? ckStart() : ckStop(); }
+function ckStart() {
+  const t = now();
+  Object.assign(ck, { clicks: 0, elapsed: 0, hist: [], pauseAcc: 0, rate: null, lastGap: ck.interval });
+  if (ck.delay > 0) { ck.state = 'arming'; ck.startAt = t + ck.delay * 1000; renderClickerState(); } else ckRun(t);
+}
+// the readout starts from the set point and eases onto the measured rate
+function ckRun(t) { const r = 1000 / ck.interval; Object.assign(ck, { state: 'running', t0: t, next: t, markAt: 0, hist: [], rate: r, dp: decOf(r) }); renderClickerState(); }
+function ckStop() { ck.state = 'stopped'; ck.rate = null; renderClickerState(); }
+function pulse(d) { $$('.led.led--ck.is-on').forEach(l => l.animate([{ opacity: .3 }, { opacity: 1 }], { duration: d, easing: 'ease-out' })); }
+function ckTick(t) {
+  if (ck.state === 'arming' && t >= ck.startAt) ckRun(ck.startAt);
+  if (ck.state === 'paused' && t >= ck.resumeAt) { ck.pauseAcc += t - ck.pausedAt; ck.next = t; ck.hist = []; ck.state = 'running'; renderClickerState(); }
+  if (ck.state !== 'running') return;
+  for (let n = 0; ck.next <= t && n < 5000; n++) {
+    const at = ck.next, gap = Math.max(1, ck.interval + (Math.random() * 2 - 1) * ck.offset);
+    ck.clicks++; ck.hist.push(at); ck.lastGap = gap; ck.next = at + gap;
+    if (gap >= 250) pulse(Math.min(220, gap * .6));
+    if (ck.stop === 'clicks' && ck.clicks >= ck.stopClicks) { ckStop(); return; }
+  }
+  if (ck.hist.length > 6000) ck.hist.splice(0, ck.hist.length - 3000);
+  ck.elapsed = t - ck.t0 - ck.pauseAcc;
+  if (ck.stop === 'time' && ck.elapsed >= ck.stopTime * 1000) { ck.elapsed = ck.stopTime * 1000; ckStop(); }
+}
+function renderClickerState() {
+  const st = ck.state, on = st !== 'stopped';
+  ckEl.led.classList.toggle('is-on', on); ckEl.led.classList.toggle('is-blink', st === 'paused' || st === 'arming');
+  ckEl.go.classList.toggle('key--ink', !on); ckEl.go.classList.toggle('key--accent', on); ckEl.go.classList.toggle('is-latched', on);
+  setText(ckEl.goT, on ? 'Стоп' : 'Старт');
+  ckEl.dial.classList.toggle('is-live', st === 'running' || st === 'paused');
+  if (atRest()) { ckEl.marker.style.transform = 'rotate(-120deg)'; setText(ckEl.cps, fmtRate(1000 / ck.interval)); }
+}
+/* measured rate from click timestamps: mean gap over the last max(2 s, 8 intervals), eased */
+function ckSample(t) {
+  const h = ck.hist, from = t - Math.max(2000, ck.interval * 8);
+  let i = h.length - 1; while (i > 0 && h[i - 1] > from) i--;
+  const n = h.length - i, span = h[h.length - 1] - h[i];
+  if (n >= 2 && span > 0) ck.rate += ((n - 1) * 1000 / span - ck.rate) * .3;
+}
+function renderClicker(t) {
+  const st = ck.state;
+  setText(ckEl.state, st === 'arming' ? `Старт через ${Math.max(1, Math.ceil((ck.startAt - t) / 1000))}…` : { stopped: 'Остановлен', running: 'Работает', paused: 'Пауза: двигается мышь' }[st]);
+  setText(ckEl.rest, st === 'running' && ck.stop !== 'manual' ? '· осталось ' + (ck.stop === 'clicks' ? grp(ck.stopClicks - ck.clicks) : hms(Math.ceil(ck.stopTime - ck.elapsed / 1000))) : '');
+  setText(ckEl.count, grp(ck.clicks)); setText(ckEl.time, hms(ck.elapsed / 1000));
+  // marker and readout move together, at most 4 times a second
+  if (st === 'running' && t - ck.markAt >= 250) {
+    ck.markAt = t; ckSample(t);
+    ckEl.marker.style.transform = `rotate(${rateDeg(1000 / ck.lastGap).toFixed(2)}deg)`;
+    setText(ckEl.cps, fmtLive(ck.rate));
+  }
+}
+function renderStop() { $('#ck-stop-time').hidden = ck.stop !== 'time'; $('#ck-stop-n').hidden = ck.stop !== 'clicks'; }
+function renderMore() {
+  setText($('#more-sum'), `${ck.hold}${NB}мс · старт ${ck.delay}${NB}с · пауза ${ck.pauseMove ? 'вкл.' : 'выкл.'}`);
+  $('#ck-resume').classList.toggle('is-off', !ck.pauseMove);
+}
+$('#more-btn').addEventListener('click', e => {
+  const b = e.currentTarget, open = b.getAttribute('aria-expanded') !== 'true', body = $('#more-body');
+  b.setAttribute('aria-expanded', String(open)); body.hidden = !open;
+  if (open) { fade([body]); $('#ck-form').scrollTo({ top: 1e4, behavior: reduced() ? 'auto' : 'smooth' }); }
+});
+ckEl.go.addEventListener('click', ckToggle);
+let lastPointer = null;
+document.addEventListener('pointermove', e => {
+  lastPointer = e;
+  if (ck.target !== 'point' || !ck.pauseMove) return;
+  const t = now();
+  if (ck.state === 'running') { ck.state = 'paused'; ck.pausedAt = t; ck.resumeAt = t + ck.resume * 1000; renderClickerState(); }
+  else if (ck.state === 'paused') ck.resumeAt = t + ck.resume * 1000;
+});
+const screenXY = e => [Math.round(e.screenX * devicePixelRatio), Math.round(e.screenY * devicePixelRatio)];
+function setPoint([x, y]) { ck.x = x; ck.y = y; numShowAll('ck.x'); numShowAll('ck.y'); if (ck.target !== 'point') { ck.target = 'point'; syncSeg('ck.target'); HOOK['ck.target'](); } }
+let picker = null;
+function openPicker() {
+  picker = document.createElement('div'); picker.className = 'picker';
+  picker.innerHTML = '<div class="picker-tag"><span class="mono" data-xy>X —  Y —</span><span>Клик&nbsp;— выбрать · Esc&nbsp;— отмена</span></div>';
+  document.body.append(picker);
+  const tag = picker.firstChild, move = e => {
+    const [x, y] = screenXY(e);
+    tag.style.transform = `translate(${Math.min(e.clientX + 16, innerWidth - tag.offsetWidth - 8)}px,${Math.min(e.clientY + 16, innerHeight - tag.offsetHeight - 8)}px)`;
+    setText($('[data-xy]', tag), `X ${x}  Y ${y}`);
+  };
+  if (lastPointer) move(lastPointer);
+  picker.addEventListener('pointermove', move);
+  picker.addEventListener('click', e => { setPoint(screenXY(e)); closePicker(); });
+}
+function closePicker() { picker?.remove(); picker = null; }
+$('#ck-pick').addEventListener('click', openPicker);
+
+/* presets */
+const menu = $('#preset-menu');
+function openMenu() {
+  menu.innerHTML = PRESETS.map((p, i) => `<button type="button" role="menuitemradio" aria-checked="${p.name === S.preset}" data-i="${i}"><span>${p.name}</span><span class="mono menu-spec">${fmtVal(p.interval, p.intUnit)}${p.offset ? ' ± ' + fmtVal(p.offset, p.offUnit) : ''}${p.kind === 'double' ? ' ×2' : ''}</span></button>`).join('');
+  menu.hidden = false; $('#preset-btn').setAttribute('aria-expanded', 'true');
+  menu.animate([{ opacity: 0, transform: reduced() ? 'none' : 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 120, easing: E });
+}
+function closeMenu() { menu.hidden = true; $('#preset-btn').setAttribute('aria-expanded', 'false'); }
+$('#preset-btn').addEventListener('click', () => menu.hidden ? openMenu() : closeMenu());
+menu.addEventListener('click', e => {
+  const b = e.target.closest('[data-i]'); if (!b) return;
+  const p = PRESETS[+b.dataset.i];
+  ['interval', 'intUnit', 'offset', 'offUnit', 'kind'].forEach(k => { ck[k] = p[k]; });
+  S.preset = p.name; setText($('#preset-name'), p.name);
+  ['ck.intUnit', 'ck.offUnit', 'ck.kind'].forEach(syncSeg); ['ck.interval', 'ck.offset'].forEach(numShowAll);
+  renderRhythmSet(); closeMenu();
+});
+document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('.plate-line')) closeMenu(); });
+$('#preset-save').addEventListener('click', e => {
+  const b = e.currentTarget;
+  setText($('span', b), 'Сохранено'); $('use', b).setAttribute('href', '#i-check');
+  clearTimeout(b._t); b._t = setTimeout(() => { setText($('span', b), 'Сохранить'); $('use', b).setAttribute('href', '#i-save'); }, 1400);
+});
+
+/* ---------- power ---------- */
+const bz = { root: $('#pw'), dial: $('#bezel'), arc: $('#bz-arc'), hand: $('#bz-hand'), roll: $('#pw-roll'), line: $('#pw-line'), count: $('#bz-count'), ticks: [] };
+let lastPast = -1;
+const pwRem = t => !pw.armed ? 0 : pw.paused ? pw.left : Math.max(0, (pw.end - t) / 1000);
+function untilAt(a) { const d = new Date(), x = new Date(d); x.setHours(a[0], a[1], 0, 0); const tomorrow = x <= d; if (tomorrow) x.setDate(x.getDate() + 1); return { secs: Math.round((x - d) / 1000), tomorrow }; }
+function pwLayout(on) {
+  const pane = bz.root.closest('[data-pane]'), visible = !pane.hidden;
+  const a = bz.dial.getBoundingClientRect();
+  bz.root.classList.toggle('is-armed', on);
+  if (!visible) return;
+  if (!reduced()) {
+    const b = bz.dial.getBoundingClientRect(), z = parseFloat(getComputedStyle($('#stage')).zoom) || 1;
+    bz.dial.animate([{ transform: `translate(${(a.left - b.left) / z}px,${(a.top - b.top) / z}px) scale(${a.width / b.width})` }, { transform: 'none' }], { duration: 240, easing: E });
+  }
+  fade($$(on ? '.bz-count, .pw-keys, .pw-spec' : '.bz-set, .pw-side, .pw-form', bz.root));
+}
+function pwArm() {
+  const total = pw.mode === 'in' ? pw.dur : untilAt(pw.at).secs; if (total < 1) return;
+  Object.assign(pw, { armed: true, paused: false, total, end: now() + total * 1000 });
+  bz.roll._v = ''; lastPast = -1; renderPwArmed(); renderPowerLive(now()); pwLayout(true);
+}
+function pwCancel() {
+  pw.armed = false; pw.paused = false;
+  const cur = bz.hand.style.transform || 'rotate(0deg)';
+  bz.hand.style.transform = 'rotate(0deg)';
+  if (!reduced()) bz.hand.animate([{ transform: cur }, { transform: 'rotate(0deg)' }], { duration: 240, easing: E });
+  bz.ticks.forEach(l => l.classList.remove('is-past'));
+  bz.root.classList.remove('is-paused'); bz.count.classList.remove('is-paused');
+  pwLayout(false);
+}
+function pwPause() { const t = now(); if (pw.paused) { pw.end = t + pw.left * 1000; pw.paused = false; } else { pw.left = pwRem(t); pw.paused = true; } renderPwArmed(); }
+function pwAdd() { pw.total += 600; if (pw.paused) pw.left += 600; else pw.end += 600000; }
+function renderPwArmed() {
+  $('#bz-icon').setAttribute('href', '#' + ACT[pw.action][1]);
+  setText($('#pw-pause'), pw.paused ? 'Продолжить' : 'Пауза');
+  const paused = pw.armed && pw.paused;
+  bz.root.classList.toggle('is-paused', paused); bz.count.classList.toggle('is-paused', paused);
+  if (paused) setText(bz.line, 'На паузе');
+  // the armed configuration, always shown: what will happen to unsaved work and whether the PC may sleep first
+  const html = (ACT[pw.action][2] ? `<span>Принудительно: <b>${pw.force ? 'вкл' : 'выкл'}</b></span>` : '') + `<span>Не давать уснуть: <b>${{ off: 'выкл', timer: 'пока заведён таймер', always: 'всегда' }[pw.awake]}</b></span>`;
+  const sp = $('#pw-spec'); if (sp._h !== html) { sp._h = html; sp.innerHTML = html; }
+}
+function renderPowerLive(t) {
+  if (!pw.armed) return;
+  const rem = pwRem(t);
+  if (rem <= 0) return pwCancel();
+  setRoller(bz.roll, hms(Math.ceil(rem)));
+  const el = pw.total - rem, ea = clamp(el / pw.total, 0, 1) * 360;
+  bz.arc.style.strokeDasharray = `${(360 - ea).toFixed(2)} 360`; bz.arc.style.strokeDashoffset = (-ea).toFixed(2);
+  const past = Math.floor(ea / 6);
+  if (past !== lastPast) { lastPast = past; bz.ticks.forEach((l, k) => l.classList.toggle('is-past', k > 0 && k <= past)); }
+  bz.hand.style.transform = `rotate(${((reduced() ? Math.floor(el) : el) % 60 * 6).toFixed(2)}deg)`;
+  if (pw.paused) return;
+  const end = new Date(Date.now() + rem * 1000);
+  setText(bz.line, `${ACT[pw.action][0]} в ${hm(end.getHours(), end.getMinutes())}`);
+}
+function renderPwMode() {
+  const at = pw.mode === 'at';
+  $('#pw-dur').hidden = at; $('#pw-atf').hidden = !at; $('#pw-chips').hidden = at; $('#pw-when').hidden = !at;
+  renderWhen(); renderChips();
+}
+function renderWhen() {
+  if (pw.mode !== 'at') return;
+  const u = untilAt(pw.at), mins = Math.ceil(u.secs / 60), h = Math.floor(mins / 60), m = mins % 60, el = $('#pw-when');
+  const html = `${u.tomorrow ? 'завтра' : 'сегодня'} в <b class="mono">${hm(pw.at[0], pw.at[1])}</b><span class="hint">через ${[h && h + NB + 'ч', (m || !h) && m + NB + 'мин'].filter(Boolean).join(' ')}</span>`;
+  if (el._h !== html) { el._h = html; el.innerHTML = html; }
+}
+function renderChips() { $$('#pw-chips [data-dur]').forEach(c => c.setAttribute('aria-pressed', String(+c.dataset.dur === pw.dur))); $('#pw-arm').disabled = pw.mode === 'in' && pw.dur < 1; }
+function renderForce() { const ok = !!ACT[pw.action][2]; $('#pw-force').disabled = !ok; $('#pw-force-row').classList.toggle('is-off', !ok); }
+$('#pw-chips').addEventListener('click', e => { const c = e.target.closest('[data-dur]'); if (!c) return; pw.dur = +c.dataset.dur; tfRender($('#pw-dur')); renderChips(); });
+$('#pw-arm').addEventListener('click', pwArm);
+$('#pw-pause').addEventListener('click', pwPause);
+$('#pw-add').addEventListener('click', pwAdd);
+$('#pw-cancel').addEventListener('click', pwCancel);
+
+/* ---------- processes ---------- */
+let killSeq = 0;
+const expanded = new Set();
+const mbOf = p => p.kids ? p.kids.reduce((s, k) => s + k.mb, 0) : p.mb;
+const fmtMem = mb => mb >= 1000 ? [dec(mb / 1024, 1), 'ГБ'] : [String(Math.round(mb)), 'МБ'];
+const memHTML = mb => { const [v, u] = fmtMem(mb); return `${v}<small>${NB}${u}</small>`; };
+// ids: «chrome» is the whole group, «chrome:11240» one instance of it
+const procOf = id => { const [gid, kp] = String(id).split(':'), p = PROCS.find(x => x.id === gid); return { p, kid: kp && p?.kids ? p.kids.find(k => k.pid === +kp) : null }; };
+const kidHTML = (p, k) => { const id = p.id + ':' + k.pid; return `<button class="prow prow--kid" type="button" data-id="${id}" aria-pressed="${pr.sel === id}"><span></span><span class="pname"><span class="pname-t${k.title ? '' : ' is-quiet'}">${k.title || 'без окна'}</span></span><span class="ppid">${k.pid}</span><span class="pmem">${memHTML(k.mb)}</span></button>`; };
+const rowHTML = ({ p, open, kids }) => {
+  const g = !!p.kids;
+  return `<button class="prow" type="button" data-id="${p.id}" aria-pressed="${pr.sel === p.id}"${g ? ` aria-expanded="${open}"` : ''}>${g ? `<span class="pexp" data-exp title="${open ? 'Свернуть' : 'Показать экземпляры'}"><svg class="ic" aria-hidden="true"><use href="#i-caret-r"/></svg></span>` : ''}<svg class="ic" aria-hidden="true"><use href="#${p.icon}"/></svg><span class="pname"><span class="pname-l"><span class="pname-t">${p.name}</span>${g ? `<span class="pcount mono">×${p.kids.length}</span>` : ''}${p.warn ? `<svg class="ic pwarn" role="img" aria-label="${p.warn}"><title>${p.warn}</title><use href="#i-warn"/></svg>` : ''}</span>${p.title ? `<span class="ptitle">${p.title}</span>` : ''}</span><span class="ppid">${p.pid || ''}</span><span class="pmem">${memHTML(mbOf(p))}</span></button>`
+    + (g && open ? `<div class="pkids" role="group" aria-label="Экземпляры ${p.name}">${kids.map(k => kidHTML(p, k)).join('')}</div>` : '');
+};
+function renderProcs() {
+  const q = pr.q.trim().toLowerCase(), has = s => !!s && s.toLowerCase().includes(q), dir = pr.dir === 'asc' ? 1 : -1;
+  const list = PROCS.filter(p => !p.dead).map(p => {
+    if (!q || has(p.name) || has(p.title)) return { p, kids: p.kids, open: expanded.has(p.id) };
+    const kids = p.kids?.filter(k => has(k.title)); // a match inside a group opens it on that instance
+    return kids?.length ? { p, kids, open: true } : null;
+  }).filter(Boolean).sort((a, b) => dir * (pr.sort === 'mem' ? mbOf(a.p) - mbOf(b.p) : a.p.name.localeCompare(b.p.name, 'en', { sensitivity: 'base' })));
+  $('#prows').innerHTML = list.length ? list.map(rowHTML).join('') : '<p class="foot">Ничего не найдено</p>';
+}
+function toggleGroup(id) {
+  const open = !expanded.has(id); open ? expanded.add(id) : expanded.delete(id);
+  if (!open && String(pr.sel).startsWith(id + ':')) select(null);
+  const focused = $('#prows').contains(document.activeElement);
+  renderProcs();
+  const row = $(`.prow[data-id="${id}"]`); if (focused) row?.focus();
+  const kids = row?.nextElementSibling; if (open && kids?.classList.contains('pkids')) fade([kids]);
+}
+function renderSortHead() { $$('#pr-head [data-sort]').forEach(b => { const on = b.dataset.sort === pr.sort; b.setAttribute('aria-pressed', String(on)); if (on) b.dataset.dir = pr.dir; else delete b.dataset.dir; }); }
+$('#pr-head').addEventListener('click', e => {
+  const b = e.target.closest('[data-sort]'); if (!b) return;
+  const k = b.dataset.sort; if (pr.sort === k) pr.dir = pr.dir === 'asc' ? 'desc' : 'asc'; else { pr.sort = k; pr.dir = k === 'mem' ? 'desc' : 'asc'; }
+  renderSortHead(); renderProcs();
+});
+const actp = $('#actp'), plist = $('#plist'), apGo = $('#ap-go'), apFill = $('.hold-fill', apGo);
+function select(id) {
+  pr.sel = id;
+  $$('.prow').forEach(r => r.setAttribute('aria-pressed', String(r.dataset.id === id)));
+  actp.classList.toggle('is-open', !!id); actp.inert = !id;
+  if (!id) { plist.style.paddingBottom = ''; return; }
+  renderActp();
+  const h = actp.offsetHeight; plist.style.paddingBottom = h + 12 + 'px';
+  const row = $(`.prow[data-id="${id}"]`); if (!row) return;
+  let top = 0; for (let el = row; el && el !== plist; el = el.offsetParent) top += el.offsetTop; // instances sit inside a positioned group
+  const bottom = top + row.offsetHeight + 8, view = plist.clientHeight - h - 12;
+  if (bottom > plist.scrollTop + view || top < plist.scrollTop) plist.scrollTo({ top: Math.max(0, bottom - view), behavior: reduced() ? 'auto' : 'smooth' });
+}
+function renderActp() {
+  const { p, kid } = procOf(pr.sel); if (!p) return;
+  $('#ap-icon').setAttribute('href', '#' + p.icon); setText($('#ap-name'), p.name);
+  const mem = fmtMem(kid ? kid.mb : mbOf(p)).join(NB), n = p.kids?.length;
+  setText($('#ap-meta'), kid ? `PID ${kid.pid}${kid.title ? ' · ' + kid.title : ''} · ${mem}` : n ? `все ${n} ${plural(n, 'процесс', 'процесса', 'процессов')} · ${mem}` : `PID ${p.pid}${p.title ? ' · ' + p.title : ''} · ${mem}`);
+  $('#ap-warn').hidden = !p.warn;
+  $('#ap-wait').classList.toggle('is-off', pr.method !== 'soft');
+  $('#ap-dur').hidden = pr.when !== 'in'; $('#ap-at').hidden = pr.when !== 'at';
+  const later = pr.when !== 'now';
+  apGo.classList.toggle('key--accent', !later); apGo.classList.toggle('key--ink', later);
+  setText($('#ap-go-t'), later ? 'Завести' : 'Завершить'); setText($('#ap-go-h'), later ? '' : 'удерживать');
+}
+function killProc(id) {
+  const { p, kid } = procOf(id); if (!p || p.dead) return;
+  if (kid) {
+    p.kids = p.kids.filter(k => k !== kid);
+    if (p.kids.length === 1) { const [k] = p.kids; Object.assign(p, { pid: k.pid, title: k.title, mb: k.mb }); delete p.kids; expanded.delete(p.id); }
+  } else p.dead = true;
+  S.kills = S.kills.filter(k => k.pid !== id && (kid || !String(k.pid).startsWith(p.id + ':'))); renderSched();
+  const row = $(`.prow[data-id="${id}"]`);
+  if (!row || reduced()) return renderProcs();
+  const gone = [row]; if (!kid && row.nextElementSibling?.classList.contains('pkids')) gone.push(row.nextElementSibling);
+  gone.forEach((el, i) => { const a = el.animate([{ opacity: 1, height: el.offsetHeight + 'px' }, { opacity: 0, height: '0px' }], { duration: 240, easing: E }); if (!i) a.onfinish = renderProcs; });
+}
+/* hold-to-confirm: the fill runs left to right while held (600 ms) and retracts on an early release */
+function holdKey(btn, can, done) {
+  const fill = $('.hold-fill', btn); let a = null;
+  const start = () => {
+    if (a || !can()) return;
+    btn.classList.add('is-down');
+    a = fill.animate(reduced() ? [{ opacity: 0, transform: 'none' }, { opacity: 1, transform: 'none' }] : [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 600, easing: 'linear', fill: 'forwards' });
+    a.onfinish = () => { a = null; btn.classList.remove('is-down'); done(); };
+  };
+  const end = () => {
+    if (!a) return;
+    const p = (a.currentTime || 0) / 600; a.cancel(); a = null; btn.classList.remove('is-down');
+    fill.animate(reduced() ? [{ opacity: p, transform: 'none' }, { opacity: 0, transform: 'none' }] : [{ transform: `scaleX(${p})` }, { transform: 'scaleX(0)' }], { duration: 120, easing: E });
+  };
+  btn.addEventListener('pointerdown', e => { if (e.button === 0) start(); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => btn.addEventListener(t, end));
+  btn.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && can()) { e.preventDefault(); start(); } });
+  btn.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') end(); });
+}
+holdKey(apGo, () => pr.when === 'now', () => {
+  const id = pr.sel; setText($('#ap-go-t'), 'Завершено'); setText($('#ap-go-h'), '');
+  setTimeout(() => { apFill.getAnimations().forEach(a => a.cancel()); select(null); killProc(id); }, 360);
+});
+apGo.addEventListener('click', () => {
+  if (pr.when === 'now') return;
+  const { p, kid } = procOf(pr.sel), secs = pr.when === 'in' ? pr.dur : untilAt(pr.at).secs;
+  if (!p || secs < 1) return;
+  S.kills.push({ id: ++killSeq, pid: pr.sel, name: kid ? `${p.name}, PID ${kid.pid}` : p.name, icon: p.icon, end: now() + secs * 1000, total: secs });
+  renderSched(); select(null);
+});
+$('#prows').addEventListener('click', e => {
+  const r = e.target.closest('.prow'); if (!r) return;
+  if (e.target.closest('[data-exp]')) return toggleGroup(r.dataset.id);
+  select(pr.sel === r.dataset.id ? null : r.dataset.id);
+});
+$('#prows').addEventListener('keydown', e => {
+  const r = e.target.closest('.prow[aria-expanded]'); if (!r) return;
+  const open = r.getAttribute('aria-expanded') === 'true';
+  if (e.key === 'ArrowRight' && !open || e.key === 'ArrowLeft' && open) { e.preventDefault(); toggleGroup(r.dataset.id); }
+});
+$('#ap-close').addEventListener('click', () => select(null));
+$('#pr-q').addEventListener('input', e => { pr.q = e.target.value; renderProcs(); if (pr.sel && !$(`.prow[data-id="${pr.sel}"]`)) select(null); });
+function renderSched() {
+  $('#sched').hidden = !S.kills.length;
+  $('#sched-rows').innerHTML = S.kills.map(k => `<div class="srow" data-k="${k.id}"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="ring-track" cx="10" cy="10" r="7.5"/><circle class="ring-arc" cx="10" cy="10" r="7.5" pathLength="360" transform="rotate(-90 10 10)"/></svg><span class="srow-name">${k.name}</span><span class="srow-sep">— через</span><span class="mono srow-t"></span><button class="tb" type="button" data-cancel="${k.id}" aria-label="Отменить" title="Отменить"><svg class="ic"><use href="#i-x"/></svg></button></div>`).join('');
+}
+function tickKills(t) {
+  for (const k of [...S.kills]) {
+    const rem = (k.end - t) / 1000;
+    if (rem <= 0) { S.kills = S.kills.filter(x => x !== k); renderSched(); killProc(k.pid); continue; }
+    const row = $(`.srow[data-k="${k.id}"]`); if (!row) continue;
+    setText($('.srow-t', row), hms(Math.ceil(rem)));
+    $('.ring-arc', row).style.strokeDasharray = `${(rem / k.total * 360).toFixed(1)} 360`;
+  }
+}
+$('#sched-rows').addEventListener('click', e => { const b = e.target.closest('[data-cancel]'); if (b) { S.kills = S.kills.filter(k => k.id !== +b.dataset.cancel); renderSched(); } });
+function setPicking(on) {
+  pr.picking = on; $('#pr-aim').setAttribute('aria-pressed', String(on));
+  $('#pr-search').hidden = on; $('#pr-pick').hidden = !on; document.body.classList.toggle('is-picking', on);
+}
+$('#pr-aim').addEventListener('click', () => setPicking(!pr.picking));
+document.addEventListener('click', e => {
+  if (!pr.picking || e.target.closest('#pr-aim')) return;
+  e.preventDefault(); e.stopPropagation();
+  const row = e.target.closest('.prow');
+  if (e.target.closest('#win') && !row) return; // окна AFKit не выбираются
+  setPicking(false); select(row ? row.dataset.id : 'chrome');
+}, true);
+
+/* ---------- tabs, strip, settings, mini ---------- */
+function setTab(v) {
+  if (v === S.tab) return;
+  const order = ['clicker', 'power', 'proc'], dir = order.indexOf(v) > order.indexOf(S.tab) ? 1 : -1;
+  S.tab = v; syncSeg('tab');
+  $$('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== v; });
+  $(`[data-pane="${v}"]`).animate(reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: `translateX(${8 * dir}px)` }, { opacity: 1, transform: 'none' }], { duration: 180, easing: E });
+  if (pr.picking && v !== 'proc') setPicking(false);
+}
+// every task ends in a mono value; the words after the name («через», «работает», «на паузе») go first when the strip runs short,
+// the LED next to the name keeps saying running / paused
+function tasks(t) {
+  const out = [];
+  if (ck.state !== 'stopped') {
+    const arming = ck.state === 'arming';
+    out.push({ id: 'ck', tab: 'clicker', icon: 'i-cursor', label: 'Кликер', via: { running: NB + 'работает', paused: NB + 'на паузе', arming: ': старт через' }[ck.state], value: arming ? `${Math.max(1, Math.ceil((ck.startAt - t) / 1000))}${NB}с` : grp(ck.clicks), title: arming ? 'Кликер: отсчёт до старта' : 'Кликер: сделано кликов' });
+  }
+  if (pw.armed) out.push({ id: 'pw', tab: 'power', icon: ACT[pw.action][1], label: ACT[pw.action][0], via: NB + (pw.paused ? 'на паузе' : 'через'), value: hms(Math.ceil(pwRem(t))), title: ACT[pw.action][0] + (pw.paused ? ' на паузе: осталось' : ': осталось') });
+  S.kills.forEach(k => out.push({ id: 'k' + k.id, tab: 'proc', icon: k.icon, label: k.name, via: NB + 'через', value: hms(Math.ceil((k.end - t) / 1000)), title: `Завершение ${k.name}: осталось` }));
+  return out;
+}
+const strip = $('#strip'); let stripSig = '';
+// compaction in steps, each only while the strip still overflows: drop «через», clamp long names, then icon + value from the last task back
+function fitStrip() {
+  const over = () => strip.scrollWidth > strip.clientWidth + 1;
+  strip.className = 'strip is-measure';
+  if (over()) strip.classList.add('is-short');
+  if (over()) strip.classList.add('is-clamp');
+  const its = $$('.strip-item', strip);
+  for (let i = its.length - 1; i >= 0 && over(); i--) its[i].classList.add('is-compact');
+  strip.classList.remove('is-measure');
+}
+function renderStrip(t) {
+  const all = tasks(t), items = all.filter(i => i.tab !== S.tab);
+  const sig = S.tab + all.length + items.map(i => i.id + i.label + i.via + i.value.length).join('|');
+  if (sig !== stripSig) {
+    stripSig = sig;
+    strip.innerHTML = items.length
+      ? items.map(i => `<button class="strip-item${i.id === 'ck' && ck.state === 'paused' || i.id === 'pw' && pw.paused ? ' is-paused' : ''}" type="button" data-go="${i.tab}" title="${i.title}"><span class="led is-on${i.id === 'ck' ? ' led--ck' : ''}${i.id === 'ck' && ck.state !== 'running' || i.id === 'pw' && pw.paused ? ' is-blink' : ''}"></span><svg class="ic strip-ic" aria-hidden="true"><use href="#${i.icon}"/></svg><span class="strip-label">${i.label}<span class="strip-via">${i.via}</span></span><span class="strip-t" data-t>${i.value}</span></button>`).join('<span class="strip-sep"></span>')
+      : `<span class="strip-empty"><span class="led"></span>${all.length ? 'Других задач нет' : 'Ничего не запущено'}</span>`;
+    fitStrip();
+  }
+  $$('[data-t]', strip).forEach((el, i) => setText(el, items[i].value));
+}
+strip.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) setTab(b.dataset.go); });
+function setSettings(open) {
+  S.settings = open; const s = $('#settings');
+  s.classList.toggle('is-open', open); s.inert = !open; $('#btn-set').setAttribute('aria-pressed', String(open));
+  if (open) $('.set-body', s).scrollTop = 0;
+}
+$('#btn-set').addEventListener('click', () => setSettings(!S.settings));
+$('#set-close').addEventListener('click', () => setSettings(false));
+// resetting every setting is destructive, so it is held like «Завершить»
+const rsKey = $('#set-reset');
+holdKey(rsKey, () => !rsKey._busy, () => {
+  rsKey._busy = true; setText($('.hold-t', rsKey), 'Настройки сброшены'); setText($('.hold-h', rsKey), ''); $('use', rsKey).setAttribute('href', '#i-check');
+  setTimeout(() => {
+    $('.hold-fill', rsKey).getAnimations().forEach(a => a.cancel());
+    setText($('.hold-t', rsKey), 'Сбросить настройки'); setText($('.hold-h', rsKey), 'удерживать'); $('use', rsKey).setAttribute('href', '#i-reset'); rsKey._busy = false;
+  }, 1400);
+});
+$('#btn-pin').addEventListener('click', () => { S.pinned = !S.pinned; syncToggle('pinned'); HOOK.pinned(); });
+function setMini(on) { S.mini = on; $('#win').classList.toggle('is-mini', on); $('#app').inert = on; $('.mini--in').inert = !on; syncDim(); }
+// the specimen pair: the upper plate as under the cursor, the lower one dimmed (only while the setting is on)
+function syncDim() { $('[data-dim]').hidden = !S.dimMini; $('[data-dim]').classList.add('is-dim'); $('#dim-note').hidden = !S.dimMini; $('#win').classList.toggle('is-dim', S.dimMini && S.mini); }
+$('#btn-mini').addEventListener('click', () => setMini(true));
+$$('[data-mini]').forEach(m => {
+  m.append($('#tpl-mini').content.cloneNode(true));
+  let s = ''; for (let k = 0; k < 12; k++) s += tick(16, k % 3 ? 13 : 12, 15, k * 30, k % 3 ? 'd-tick' : 'd-tick d-tick--major');
+  $('.mini-ticks', m).innerHTML = s;
+  $('.mini-go', m).addEventListener('click', ckToggle);
+  $('.mini-exp', m).addEventListener('click', () => setMini(false));
+});
+$('.mini--in').addEventListener('dblclick', e => { if (!e.target.closest('button')) setMini(false); });
+function miniState(t) {
+  if (ck.state !== 'stopped') return { v: grp(ck.clicks), u: NB + plural(ck.clicks, 'клик', 'клика', 'кликов'), k: ck.state === 'running' ? 'Кликер работает' : ck.state === 'paused' ? 'Пауза: двигается мышь' : 'Старт через ' + Math.max(1, Math.ceil((ck.startAt - t) / 1000)) + '…', led: 'ck', blink: ck.state !== 'running', frac: null };
+  const c = [];
+  if (pw.armed) c.push({ rem: pwRem(t), total: pw.total, k: ACT[pw.action][0] + (pw.paused ? ' · пауза' : ''), blink: pw.paused });
+  S.kills.forEach(k => c.push({ rem: (k.end - t) / 1000, total: k.total, k: k.name }));
+  if (!c.length) return { v: '—', u: '', k: 'Ничего не запущено', led: '', frac: null };
+  const n = c.sort((a, b) => a.rem - b.rem)[0];
+  return { v: hms(Math.ceil(n.rem)), u: '', k: n.k, led: 'on', blink: n.blink, frac: n.rem / n.total };
+}
+function renderMini(t) {
+  const m = miniState(t), on = ck.state !== 'stopped';
+  $$('[data-mini]').forEach(el => {
+    setText($('.mini-n', el), m.v); setText($('.mini-u', el), m.u); setText($('.mini-k', el), m.k);
+    const led = $('.led', el);
+    led.classList.toggle('is-on', !!m.led); led.classList.toggle('led--ck', m.led === 'ck'); led.classList.toggle('is-blink', !!m.blink);
+    $('.mini-arc', el).style.strokeDasharray = m.frac == null ? '0 360' : `${(m.frac * 360).toFixed(1)} 360`;
+    // the key always names what it drives: the clicker (cursor icon), whatever countdown the bar is showing
+    const go = $('.mini-go', el), lbl = (on ? 'Стоп' : 'Старт') + ' кликера';
+    setText($('span', go), on ? 'Стоп' : 'Старт'); go.classList.toggle('key--accent', on); go.classList.toggle('is-latched', on);
+    if (go.title !== lbl + ' · F6') { go.title = lbl + ' · F6'; go.setAttribute('aria-label', lbl + ' (F6)'); }
+  });
+}
+
+/* ---------- warning card (specimen, loops) ---------- */
+let warnEnd = now() + 27000, warnHold = false;
+function renderWarn(t) {
+  if (warnHold) return;
+  let rem = (warnEnd - t) / 1000; if (rem <= 0) { warnEnd = t + 30000; rem = 30; }
+  const s = Math.ceil(rem), f = reduced() ? s / 30 : clamp(rem / 30, 0, 1);
+  setRoller($('#warn-roll'), Math.floor(s / 60) + ':' + pad(s % 60));
+  $('#warn-arc').style.strokeDasharray = `${(f * 360).toFixed(2)} 360`;
+  $('#warn-hand').style.transform = `rotate(${(f * 360).toFixed(2)}deg)`;
+}
+$('#warn').addEventListener('click', e => {
+  if (!e.target.closest('[data-warn]') || warnHold) return;
+  const card = $('#warn'); warnHold = true;
+  card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: E, fill: 'forwards' }).onfinish = () => setTimeout(() => {
+    warnEnd = now() + 30000; warnHold = false; card.getAnimations().forEach(a => a.cancel());
+    card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: E });
+  }, 1200);
+});
+
+/* ---------- theme: circular reveal from the pressed key ---------- */
+const resolved = () => S.themePref === 'system' ? (mqDark.matches ? 'dark' : 'light') : S.themePref;
+function paintTheme() {
+  const root = document.documentElement, r = resolved();
+  root.classList.add('is-theming'); root.dataset.theme = r; S.pageTheme = r; syncSeg('pageTheme'); syncSeg('themePref');
+  getComputedStyle(root).color; // commit the new colours without transitions
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('is-theming')));
+}
+function setTheme(pref, e) {
+  const before = resolved(); S.themePref = pref;
+  if (resolved() === before || !document.startViewTransition) return paintTheme();
+  const r = e?.target?.closest?.('button')?.getBoundingClientRect();
+  const x = e?.detail ? e.clientX : r ? r.left + r.width / 2 : innerWidth / 2, y = e?.detail ? e.clientY : r ? r.top + r.height / 2 : 0;
+  const root = document.documentElement;
+  if (!reduced()) root.classList.add('vt-reveal');
+  const vt = document.startViewTransition(paintTheme);
+  if (!reduced()) vt.ready.then(() => {
+    const rad = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${rad}px at ${x}px ${y}px)`] }, { duration: 400, easing: E, pseudoElement: '::view-transition-new(root)' });
+  }).catch(() => {});
+  vt.finished.finally(() => root.classList.remove('vt-reveal'));
+}
+mqDark.addEventListener('change', () => { if (S.themePref === 'system') paintTheme(); });
+
+/* ---------- hooks ---------- */
+const HOOK = {
+  'ck.target': () => { $('#ck-point').hidden = ck.target !== 'point'; },
+  'ck.intUnit': () => numShowAll('ck.interval'), 'ck.offUnit': () => numShowAll('ck.offset'),
+  'ck.interval': renderRhythmSet, 'ck.offset': renderRhythmSet, 'ck.stop': renderStop,
+  'ck.hold': renderMore, 'ck.delay': renderMore, 'ck.pauseMove': renderMore,
+  'pw.mode': renderPwMode, 'pw.dur': renderChips, 'pw.at': renderWhen, 'pw.action': () => { renderForce(); renderPwArmed(); }, 'pw.force': renderPwArmed, 'pw.awake': renderPwArmed,
+  'pr.method': renderActp, 'pr.when': renderActp,
+  pinned: () => $('#btn-pin').setAttribute('aria-pressed', String(S.pinned)), dimMini: syncDim,
+};
+
+/* ---------- keyboard: hotkeys, Esc, hotkey recording ---------- */
+let rec = null;
+$$('.hk-keys').forEach(b => b.addEventListener('click', () => {
+  if (rec) { rec.innerHTML = rec._prev; rec.classList.remove('is-rec'); }
+  rec = b; b._prev = b.innerHTML; b.classList.add('is-rec'); b.innerHTML = '<span class="hint">Нажмите сочетание…</span>';
+}));
+document.addEventListener('keydown', e => {
+  if (rec) {
+    e.preventDefault(); e.stopPropagation();
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+    const keys = e.key === 'Escape' ? null : [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.key.length === 1 ? e.key.toUpperCase() : e.key].filter(Boolean);
+    rec.innerHTML = keys ? keys.map(k => `<kbd>${k}</kbd>`).join('') : rec._prev; rec.classList.remove('is-rec'); rec = null;
+    return;
+  }
+  if (e.key === 'Escape') {
+    if (picker) closePicker(); else if (pr.picking) setPicking(false); else if (!menu.hidden) closeMenu(); else if (S.settings) setSettings(false); else if (pr.sel) select(null);
+  } else if (e.key === 'F6') { e.preventDefault(); ckToggle(); }
+  else if (e.key === 'F7') { e.preventDefault(); if (lastPointer) setPoint(screenXY(lastPointer)); }
+  else if (e.key === 'F8') { e.preventDefault(); setMini(!S.mini); }
+}, true);
+
+/* ---------- fit very narrow screens ---------- */
+function fit() { const z = Math.min(1, (document.documentElement.clientWidth - 32) / 380); $('#stage').style.zoom = z < 1 ? z.toFixed(3) : ''; }
+addEventListener('resize', fit);
+
+/* ---------- init & frame loop ---------- */
+{ const probe = document.createElement('div'); probe.className = 'scroll'; probe.style.cssText = 'position:absolute;visibility:hidden;width:100px;height:10px';
+  document.body.append(probe); document.documentElement.style.setProperty('--sbw', Math.min(16, probe.offsetWidth - probe.clientWidth) + 'px'); probe.remove(); }
+buildDials();
+bz.ticks = $$('#bz-ticks line');
+['tab', 'ck.target', 'ck.button', 'ck.kind', 'ck.intUnit', 'ck.offUnit', 'ck.stop', 'pw.mode', 'pw.action', 'pw.awake', 'pr.method', 'pr.when', 'opt.lang', 'opt.close'].forEach(syncSeg);
+['ck.pauseMove', 'pw.force', 'pr.tree', 'pinned', 'dimMini', 'opt.autostart'].forEach(syncToggle);
+paintTheme(); renderRhythmSet(); renderStop(); renderMore(); renderPwMode(); renderForce(); renderPwArmed(); renderProcs();
+S.kills.push({ id: ++killSeq, pid: 'roblox', name: 'RobloxPlayerBeta.exe', icon: 'i-cube', end: now() + 2700e3, total: 2700 });
+renderSched(); renderClickerState(); syncDim(); fit();
+$('#settings').inert = true; actp.inert = true; $('.mini--in').inert = true;
+let whenAt = 0;
+(function frame() {
+  const t = now();
+  ckTick(t); renderClicker(t); renderPowerLive(t); tickKills(t); renderStrip(t); renderMini(t); renderWarn(t);
+  if (t - whenAt > 1000) { whenAt = t; renderWhen(); }
+  requestAnimationFrame(frame);
+})();
+})();
+</script>
+</body>
+</html>

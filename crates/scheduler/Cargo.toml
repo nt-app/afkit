@@ -1,0 +1,18 @@
+[package]
+name = "afkit-scheduler"
+description = "AFKit condition -> action scheduler (platform independent)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+log.workspace = true
+chrono.workspace = true
+parking_lot.workspace = true
+crossbeam-channel.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
