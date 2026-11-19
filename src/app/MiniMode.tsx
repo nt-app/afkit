@@ -10,6 +10,7 @@ import { useSlots } from '../skins/context';
 import type { LedState, MiniBarProps } from '../skins/types';
 import { useRuntime } from '../state/runtime';
 import { useSettings } from '../state/settings';
+import { pauseTextKey } from '../features/clicker/useClickerConsole';
 import { setMini, toggleClicker } from './actions';
 import { useLang, useTicker } from './hooks';
 
@@ -22,6 +23,7 @@ export function MiniMode() {
   const dim = useSettings((s) => s.window.dimMini);
   const key = useSettings((s) => s.hotkeys.clickerToggle);
   const miniKey = useSettings((s) => s.hotkeys.miniToggle);
+  const target = useSettings((s) => s.clicker.target);
   const now = useTicker(tasks.length > 0, 250);
 
   const st = status.state;
@@ -38,7 +40,7 @@ export function MiniMode() {
       st.state === 'running'
         ? t('mini.running')
         : st.state === 'paused'
-          ? t(`clicker.state.${st.reason}`)
+          ? t(`clicker.state.${pauseTextKey(st.reason, target)}`)
           : t('clicker.state.countdown', { s: Math.max(1, Math.ceil(st.remainingMs / 1000)) });
     led = st.state === 'running' ? 'on' : 'blink';
   } else if (tasks.length > 0) {

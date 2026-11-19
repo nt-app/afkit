@@ -51,6 +51,7 @@
       "running": "Running",
       "userMoving": "Paused: mouse is moving",
       "overOwnWindow": "Paused: AFKit covers the point",
+      "overOwnWindowCursor": "Paused: cursor is over AFKit",
       "elevatedWindow": "Paused: administrator window"
     },
     "remaining": "· {{v}} left",

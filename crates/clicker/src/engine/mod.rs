@@ -44,6 +44,9 @@ use crate::win::{DpiScope, disable_power_throttling_for_current_thread, set_curr
 const ACK_TIMEOUT: Duration = Duration::from_secs(3);
 /// Periodic status interval while active (10 Hz).
 const STATUS_TICK: Duration = Duration::from_millis(100);
+/// After a click was skipped (an own or elevated window under the point), the next look comes at
+/// most this much later, so clicking resumes as soon as the point is clear, whatever the interval.
+const SKIPPED_RECHECK: Duration = Duration::from_millis(100);
 /// Minimum spacing of status callbacks caused by state changes (≤ 40 Hz when the state flaps).
 const MIN_EMIT_GAP: Duration = Duration::from_millis(25);
 /// A coarse wake-up (status tick, time limit) closer than this before a click is merged into the
@@ -585,7 +588,17 @@ impl Engine {
                             self.inner.stats.lock().set_phase(Phase::Paused(reason), now);
                             self.request_emit(&mut run, now);
                         }
-                        run.schedule_next(rt.now(), &mut self.rng);
+                        let end = rt.now();
+                        let slot = run.slot;
+                        run.schedule_next(end, &mut self.rng);
+                        // Look again soon instead of a whole interval later: with a long interval the
+                        // click would otherwise stay paused long after the cursor left AFKit's window.
+                        // The slot stays put, so the rhythm continues from the click that gets through.
+                        let recheck = end + SKIPPED_RECHECK;
+                        if recheck < run.next_click_at {
+                            run.slot = slot;
+                            run.next_click_at = recheck;
+                        }
                     }
                     Outcome::Rejected => run.schedule_next(rt.now(), &mut self.rng),
                     Outcome::Aborted => {}

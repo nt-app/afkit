@@ -661,6 +661,26 @@ fn clicks_over_own_windows_are_skipped_and_not_counted() {
 }
 
 #[test]
+fn a_skipped_click_is_retried_soon_even_with_a_long_interval() {
+    // Started with the mouse: the cursor sits on AFKit's own Start key for the first 350 ms.
+    let h = Harness::auto();
+    h.backend.set_covered(|_, at| at < ms(350));
+    let status = h.run_to_end(ClickerConfig {
+        interval_ms: 5_000,
+        hold_ms: 0,
+        stop: StopCondition::AfterClicks { clicks: 2 },
+        ..config()
+    });
+    // The first click lands as soon as the cursor has left, not 5 s later; the rhythm then continues.
+    assert_eq!(h.backend.downs(), vec![ms(400), ms(5_000)]);
+    assert_eq!(status.clicks, 2);
+    assert_eq!(
+        h.state_sequence(),
+        vec![ClickerState::Running, PAUSED_OWN, ClickerState::Running, ClickerState::Idle]
+    );
+}
+
+#[test]
 fn clicks_into_elevated_windows_are_skipped_and_not_counted() {
     let h = Harness::auto();
     let target = Point::new(50, 60);

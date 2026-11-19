@@ -8,10 +8,16 @@ import { useLang } from '../../app/hooks';
 import { rateBand } from '../../lib/dial';
 import { formatCountdown, formatHms, formatInt, formatLiveRate, formatRate } from '../../lib/format';
 import { acceleratorParts } from '../../lib/hotkeys';
+import type { PauseReason } from '../../lib/ipc';
 import { useRuntime } from '../../state/runtime';
 import { useSettings } from '../../state/settings';
 import type { ClickerConsoleProps, ClickerPhase, LedState } from '../../skins/types';
 import { Icon } from '../../ui/Icon';
+
+/** «Under cursor» mode has no fixed point: AFKit covers the cursor itself, so say that instead. */
+export function pauseTextKey(reason: PauseReason, target: 'cursor' | 'point'): string {
+  return reason === 'overOwnWindow' && target === 'cursor' ? 'overOwnWindowCursor' : reason;
+}
 
 export function useClickerConsole(): ClickerConsoleProps {
   const { t } = useTranslation();
@@ -31,7 +37,7 @@ export function useClickerConsole(): ClickerConsoleProps {
       stateText = t('clicker.state.countdown', { s: Math.max(1, Math.ceil(status.state.remainingMs / 1000)) });
       break;
     case 'paused':
-      stateText = t(`clicker.state.${status.state.reason}`);
+      stateText = t(`clicker.state.${pauseTextKey(status.state.reason, c.target)}`);
       break;
     default:
       stateText = t(`clicker.state.${status.state.state}`);

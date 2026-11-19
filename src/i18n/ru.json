@@ -53,6 +53,7 @@
       "running": "Работает",
       "userMoving": "Пауза: двигается мышь",
       "overOwnWindow": "Пауза: точку закрывает AFKit",
+      "overOwnWindowCursor": "Пауза: курсор над окном AFKit",
       "elevatedWindow": "Пауза: окно администратора"
     },
     "remaining": "· осталось {{v}}",
