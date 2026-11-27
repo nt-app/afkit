@@ -25,7 +25,7 @@ import * as procs from './processes';
 import * as tasks from './tasks';
 
 const capabilities: PowerCapabilities = { sleep: true, hibernate: false };
-const info: AppInfo = { version: '0.1.0', pid: 4242, elevated: false };
+const info: AppInfo = { version: '0.2.0', pid: 4242, elevated: false };
 let keepAwake: KeepAwakeMode = 'off';
 let hotkeys: HotkeyConfig = { clickerToggle: null, capturePoint: null, miniToggle: null, killForeground: null };
 
