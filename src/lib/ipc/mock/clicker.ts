@@ -196,28 +196,43 @@ function publish(): void {
   emit('clicker:status', status);
 }
 
-// Pause on user move (point target only): any real pointer movement in the page counts as the user's.
+// Pause on user input: real pointer movement and key presses in the page count as the user's, as the
+// hooks do in the app (modifiers alone and the main keys of the default hotkeys F6, F7, F8 and Ctrl+Alt+F4 excluded).
+function onUserInput(reason: 'userMoving' | 'userTyping'): void {
+  if (!run) {
+    return;
+  }
+  const watched = reason === 'userMoving' ? run.config.pauseOnUserMove : run.config.pauseOnUserKeys;
+  if (!watched) {
+    return;
+  }
+  const now = performance.now();
+  if (status.state.state === 'running') {
+    if (run.runningSince !== null) {
+      run.elapsedAcc += now - run.runningSince;
+    }
+    run.runningSince = null;
+    status.state = { state: 'paused', reason };
+    status.cps = 0;
+    publish();
+  }
+  const st = status.state;
+  if (st.state === 'paused' && (st.reason === 'userMoving' || st.reason === 'userTyping')) {
+    if (st.reason !== reason) {
+      status.state = { state: 'paused', reason };
+      publish();
+    }
+    run.resumeAt = now + run.config.resumeAfterMs;
+  }
+}
+
+const IGNORED_KEYS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'F4', 'F6', 'F7', 'F8']);
+
 if (typeof window !== 'undefined') {
-  window.addEventListener(
-    'pointermove',
-    () => {
-      if (!run || run.config.target.kind !== 'point' || !run.config.pauseOnUserMove) {
-        return;
-      }
-      const now = performance.now();
-      if (status.state.state === 'running') {
-        if (run.runningSince !== null) {
-          run.elapsedAcc += now - run.runningSince;
-        }
-        run.runningSince = null;
-        status.state = { state: 'paused', reason: 'userMoving' };
-        status.cps = 0;
-        publish();
-      }
-      if (status.state.state === 'paused') {
-        run.resumeAt = now + run.config.resumeAfterMs;
-      }
-    },
-    { passive: true },
-  );
+  window.addEventListener('pointermove', () => onUserInput('userMoving'), { passive: true });
+  window.addEventListener('keydown', (e) => {
+    if (!IGNORED_KEYS.has(e.key)) {
+      onUserInput('userTyping');
+    }
+  });
 }

@@ -1,8 +1,9 @@
 //! Low-level mouse and keyboard hooks on one dedicated thread (`afkit-hooks`) with its own
 //! message loop.
 //!
-//! - `WH_MOUSE_LL` is installed only while a user-move watcher or a click capture needs it, and
-//!   `WH_KEYBOARD_LL` only while a capture needs it (Esc). Otherwise no hook exists at all.
+//! - `WH_MOUSE_LL` is installed only while a mouse watcher or a click capture needs it, and
+//!   `WH_KEYBOARD_LL` only while a keyboard watcher or a capture (Esc) needs it. Otherwise no hook
+//!   exists at all.
 //! - Hook callbacks only record and signal: they never block, never call into the UI and catch
 //!   panics, because Windows silently removes low-level hooks that answer slowly.
 //! - Injected events (`LLMHF_INJECTED`, or AFKit's own input signature) never count as user
@@ -58,12 +59,28 @@ thread_local! {
     static HOOK_SHARED: RefCell<Option<Arc<HookShared>>> = const { RefCell::new(None) };
 }
 
-type MoveCallback = Arc<dyn Fn() + Send + Sync>;
+type InputCallback = Arc<dyn Fn(UserInput) + Send + Sync>;
 
+/// Which kind of physical input a [`HookService::watch_user_input`] watcher saw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UserInput {
+    /// The mouse moved.
+    Mouse,
+    /// A key went down (modifier keys alone, Fn/OEM code 0xFF and ignored keys excluded).
+    Keyboard,
+}
+
+#[derive(Clone)]
 struct Watcher {
     id: u64,
-    on_move: MoveCallback,
+    mouse: bool,
+    keyboard: bool,
+    on_input: InputCallback,
 }
+
+/// Keys whose presses are never typing: Shift, Ctrl, Alt and Win (generic, left and right), which are
+/// held alone or as part of an AFKit hotkey, and 0xFF, which some laptops send for Fn and OEM keys.
+const NOT_TYPING_KEYS: [u32; 12] = [0x10, 0x11, 0x12, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xFF];
 
 struct CaptureSession {
     id: u64,
@@ -104,6 +121,8 @@ pub(crate) struct HookShared {
     next_id: AtomicU64,
     /// Snapshot list so the hook procedure never holds the lock while calling out.
     watchers: Mutex<Arc<Vec<Watcher>>>,
+    /// Virtual-key codes whose presses never count as typing (AFKit's own hotkeys).
+    ignored_keys: Mutex<Arc<Vec<u32>>>,
     /// The capture requested by `capture_click` (desired state).
     capture: Mutex<Option<CaptureSession>>,
     core: Mutex<HookCore>,
@@ -128,6 +147,7 @@ impl HookShared {
             alive: AtomicBool::new(false),
             next_id: AtomicU64::new(1),
             watchers: Mutex::new(Arc::new(Vec::new())),
+            ignored_keys: Mutex::new(Arc::new(Vec::new())),
             capture: Mutex::new(None),
             core: Mutex::new(HookCore::default()),
             sync: Mutex::new(SyncState::default()),
@@ -143,20 +163,35 @@ impl HookShared {
 
     fn add_watcher(&self, watcher: Watcher) {
         let mut list = self.watchers.lock();
-        let mut next: Vec<Watcher> =
-            list.iter().map(|w| Watcher { id: w.id, on_move: Arc::clone(&w.on_move) }).collect();
+        let mut next: Vec<Watcher> = list.iter().cloned().collect();
         next.push(watcher);
         *list = Arc::new(next);
     }
 
     fn remove_watcher(&self, id: u64) {
         let mut list = self.watchers.lock();
-        let next: Vec<Watcher> = list
-            .iter()
-            .filter(|w| w.id != id)
-            .map(|w| Watcher { id: w.id, on_move: Arc::clone(&w.on_move) })
-            .collect();
+        let next: Vec<Watcher> = list.iter().filter(|w| w.id != id).cloned().collect();
         *list = Arc::new(next);
+    }
+
+    /// Calls every watcher interested in `kind`.
+    fn notify_watchers(&self, kind: UserInput) {
+        let watchers = Arc::clone(&self.watchers.lock());
+        for watcher in watchers.iter() {
+            let wanted = match kind {
+                UserInput::Mouse => watcher.mouse,
+                UserInput::Keyboard => watcher.keyboard,
+            };
+            // A panicking callback must neither unwind into Windows nor starve the others.
+            if wanted && std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (watcher.on_input)(kind))).is_err() {
+                log::error!("a user-input watcher panicked");
+            }
+        }
+    }
+
+    /// Whether a key press counts as typing: not a modifier alone and not one of AFKit's hotkeys.
+    fn counts_as_typing(&self, vk: u32) -> bool {
+        !NOT_TYPING_KEYS.contains(&vk) && !self.ignored_keys.lock().contains(&vk)
     }
 
     /// Asks the hook thread to apply the current desired state. Returns the request number to
@@ -215,7 +250,10 @@ impl HookShared {
     /// hooks are needed.
     fn refresh_core(&self) -> Needs {
         let desired = self.capture.lock().as_ref().map(|s| (s.id, s.tx.clone()));
-        let has_watchers = !self.watchers.lock().is_empty();
+        let (mouse_watchers, keyboard_watchers) = {
+            let watchers = self.watchers.lock();
+            (watchers.iter().any(|w| w.mouse), watchers.iter().any(|w| w.keyboard))
+        };
         let mut core = self.core.lock();
         match desired {
             Some((id, tx)) => {
@@ -235,8 +273,8 @@ impl HookShared {
         }
         core.machine.expire(Instant::now());
         Needs {
-            mouse: has_watchers || core.machine.needs_mouse_hook(),
-            keyboard: core.machine.needs_keyboard_hook(),
+            mouse: mouse_watchers || core.machine.needs_mouse_hook(),
+            keyboard: keyboard_watchers || core.machine.needs_keyboard_hook(),
             housekeeping: core.machine.next_deadline().is_some(),
         }
     }
@@ -244,14 +282,12 @@ impl HookShared {
     /// Processes one hook event. Runs inside the hook procedure: must stay fast and never block
     /// (the core lock is only tried; on the live hook thread nothing else ever holds it).
     pub(crate) fn handle_event(&self, event: HookEvent) -> Verdict {
-        if let HookEvent::MouseMove { injected: false, .. } = event {
-            let watchers = Arc::clone(&self.watchers.lock());
-            for watcher in watchers.iter() {
-                // A panicking callback must neither unwind into Windows nor starve the others.
-                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (watcher.on_move)())).is_err() {
-                    log::error!("a user-move watcher panicked");
-                }
+        match event {
+            HookEvent::MouseMove { injected: false, .. } => self.notify_watchers(UserInput::Mouse),
+            HookEvent::Key { vk, down: true, injected: false } if self.counts_as_typing(vk) => {
+                self.notify_watchers(UserInput::Keyboard);
             }
+            _ => {}
         }
         let now = Instant::now();
         let mut outcome = None;
@@ -360,17 +396,34 @@ impl HookService {
     /// [`WatchGuard::is_active`] to learn whether that worked. `on_move` runs on the hook thread
     /// for every movement event, up to the mouse's report rate: it must only record and signal.
     pub fn watch_user_moves(&self, on_move: impl Fn() + Send + Sync + 'static) -> WatchGuard {
+        self.watch_user_input(true, false, move |_| on_move())
+    }
+
+    /// Calls `on_input` for physical mouse movement (when `mouse`) and physical key presses (when
+    /// `keyboard`) until the guard is dropped.
+    ///
+    /// Injected input never counts. A key counts on its key-down (auto-repeat included) unless it
+    /// is a modifier (Shift, Ctrl, Alt, Win) or one of the [ignored keys](Self::set_ignored_keys).
+    /// Installs the hooks it needs and waits (briefly) until they are in place; check
+    /// [`WatchGuard::is_active`] to learn whether that worked. `on_input` runs on the hook thread
+    /// for every event, up to the mouse's report rate: it must only record and signal.
+    pub fn watch_user_input(
+        &self,
+        mouse: bool,
+        keyboard: bool,
+        on_input: impl Fn(UserInput) + Send + Sync + 'static,
+    ) -> WatchGuard {
         let id = self.shared.next_id();
-        self.shared.add_watcher(Watcher { id, on_move: Arc::new(on_move) });
+        self.shared.add_watcher(Watcher { id, mouse, keyboard, on_input: Arc::new(on_input) });
         let seq = self.shared.request_sync();
         let active = match self.shared.wait_sync(seq, SYNC_TIMEOUT) {
-            Some(state) if state.mouse => true,
+            Some(state) if (state.mouse || !mouse) && (state.keyboard || !keyboard) => true,
             Some(state) => {
-                log::error!("mouse hook not installed: {}", state.error.as_deref().unwrap_or("unknown error"));
+                log::error!("input hooks not installed: {}", state.error.as_deref().unwrap_or("unknown error"));
                 false
             }
             None => {
-                log::error!("mouse hook not installed: the hook thread is not running");
+                log::error!("input hooks not installed: the hook thread is not running");
                 false
             }
         };
@@ -448,6 +501,16 @@ impl HookService {
     pub fn is_capturing(&self) -> bool {
         self.shared.capture.lock().is_some()
     }
+
+    /// Replaces the virtual-key codes whose presses never count as typing for
+    /// [`watch_user_input`](Self::watch_user_input). The app passes the main keys of its global
+    /// hotkeys, so pressing F6 or F8 does not pause a run that pauses on typing.
+    pub fn set_ignored_keys(&self, vks: &[u32]) {
+        let mut keys = vks.to_vec();
+        keys.sort_unstable();
+        keys.dedup();
+        *self.shared.ignored_keys.lock() = Arc::new(keys);
+    }
 }
 
 impl Drop for HookService {
@@ -467,8 +530,8 @@ impl Drop for HookService {
     }
 }
 
-/// Keeps a [`HookService::watch_user_moves`] watcher registered; dropping it unregisters the
-/// watcher (and removes the mouse hook when nothing else needs it).
+/// Keeps a [`HookService::watch_user_input`] (or [`HookService::watch_user_moves`]) watcher
+/// registered; dropping it unregisters the watcher (and removes hooks nothing else needs).
 pub struct WatchGuard {
     shared: Arc<HookShared>,
     id: u64,
@@ -476,7 +539,7 @@ pub struct WatchGuard {
 }
 
 impl WatchGuard {
-    /// Whether the watcher is registered and the mouse hook is installed. An inactive guard never
+    /// Whether the watcher is registered and the hooks it needs are installed. An inactive guard never
     /// calls its callback.
     pub fn is_active(&self) -> bool {
         self.active
@@ -819,6 +882,33 @@ mod tests {
         assert_eq!(service.watcher_count(), 0);
         service.feed(physical_move(3, 3));
         assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn keyboard_watchers_see_physical_typing_only() {
+        let service = HookService::inert();
+        service.set_ignored_keys(&[0x75, 0x75]); // F6, given twice
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&seen);
+        let guard = service.watch_user_input(false, true, move |kind| log.lock().push(kind));
+        assert!(guard.is_active());
+        let state = service.shared.sync.lock().clone();
+        assert!(state.keyboard && !state.mouse, "only the keyboard hook is needed");
+        let key = |vk, down, injected| HookEvent::Key { vk, down, injected };
+        for event in [
+            key(0x41, true, false),  // A down: typing
+            key(0x41, false, false), // A up: not counted
+            key(0xA0, true, false),  // left Shift alone: a modifier
+            key(0x75, true, false),  // F6: an ignored hotkey
+            key(0x42, true, true),   // B injected by a program
+            physical_move(5, 5),     // the mouse is not watched
+            key(0x42, true, false),  // B down: typing
+        ] {
+            assert_eq!(service.feed(event), Verdict::Pass, "watching never swallows input");
+        }
+        assert_eq!(*seen.lock(), vec![UserInput::Keyboard, UserInput::Keyboard]);
+        drop(guard);
+        assert!(!service.shared.sync.lock().keyboard, "the keyboard hook goes with the last watcher");
     }
 
     /// Runs `capture_click` on a helper thread and waits until the capture is registered.

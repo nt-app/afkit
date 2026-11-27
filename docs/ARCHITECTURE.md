@@ -320,15 +320,17 @@ pub struct ClickerConfig {
     pub position_jitter_px: u32,  // 0..=50, uniform within a circle (also for Target::Cursor)
     pub stop: StopCondition,      // AfterMs 1 ..= 7 days; AfterClicks ≥ 1
     pub start_delay_ms: u64,      // 0..=10_000
-    pub pause_on_user_move: bool, // only meaningful for Target::Point
-    pub resume_after_ms: u64,     // 250..=60_000
+    pub pause_on_user_move: bool, // both target modes
+    #[serde(default)]
+    pub pause_on_user_keys: bool, // typing; modifiers alone and ignored keys do not count
+    pub resume_after_ms: u64,     // 250..=60_000, without movement or typing (whichever is watched)
 }
 impl Default for ClickerConfig { /* SPEC defaults */ }
 impl ClickerConfig { pub fn validate(&self) -> Result<(), ClickerError>; } // + MAX_/MIN_ range constants
 
 #[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ClickerState { Idle, Countdown { remaining_ms: u64 }, Running, Paused { reason: PauseReason } }
-#[serde(rename_all = "camelCase")] pub enum PauseReason { UserMoving, OverOwnWindow, ElevatedWindow }
+#[serde(rename_all = "camelCase")] pub enum PauseReason { UserMoving, UserTyping, OverOwnWindow, ElevatedWindow }
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum StopReason { Finished, Stopped, Error { message: String } }
 
@@ -371,6 +373,12 @@ impl HookService {
     /// Calls `on_move` for physical (non-injected) mouse movement until the guard is dropped. Waits ≤ 2 s for the
     /// hook; check `WatchGuard::is_active()`.
     pub fn watch_user_moves(&self, on_move: impl Fn() + Send + Sync + 'static) -> WatchGuard;
+    /// Physical mouse movement (when `mouse`) and key-downs (when `keyboard`; modifiers alone and ignored keys
+    /// excluded). Installs only the hooks it needs.
+    pub fn watch_user_input(&self, mouse: bool, keyboard: bool, on_input: impl Fn(UserInput) + Send + Sync + 'static)
+        -> WatchGuard;
+    /// Virtual-key codes that never count as typing; the app passes the main keys of its hotkeys.
+    pub fn set_ignored_keys(&self, vks: &[u32]);
     /// Blocks until the next physical left click (swallowed, down and up) → Some(point),
     /// or right click / Esc / cancel_capture → None. `on_move` streams cursor positions on the calling thread
     /// (once at once, then ≤ every 16 ms). CaptureBusy while another capture runs.
@@ -407,7 +415,8 @@ Engine rules:
   one late click is sent, no catch-up burst. Accuracy target ±1 ms; near-zero CPU when the interval is ≥ 50 ms.
 - A click = optional move → button down → `hold_ms` → button up; Double repeats after min(double-click time / 4,
   40 ms), holds shortened to stay inside the double-click time. Target::Point saves the cursor, clicks at the point
-  (± jitter) and moves the cursor back. Stop, restart and user movement interrupt a hold (button released).
+  (± jitter) and moves the cursor back. Stop, restart and user input (movement or typing, whichever is watched) interrupt a hold
+  (button released).
 - Injected events carry `LLMHF_INJECTED` and an AFKit signature in `dwExtraInfo`; they never count as user movement
   and are never captured.
 - Before each click, `is_own_window_at` (WindowFromPoint → GetAncestor(GA_ROOT) → pid). Covered → skip the click,
@@ -417,8 +426,9 @@ Engine rules:
   UI shows the hint and "Restart as administrator"), because UIPI would drop the input without any error.
 - A click with an event that `SendInput` rejected (locked workstation, secure desktop; `take_rejected`) is not
   counted.
-- Pause on user move (Target::Point only): physical movement → `Paused { UserMoving }`; resume after
-  `resume_after_ms` without movement, on a fresh schedule. Stop conditions count clicks actually sent and running
+- Pause on user input (both target modes): physical movement → `Paused { UserMoving }`, typing →
+  `Paused { UserTyping }` (the latest input names the pause); resume after `resume_after_ms` without either, on a
+  fresh schedule. Stop conditions count clicks actually sent and running
   time only.
 - Status callback on its own thread: on every state change (≤ 40 Hz) and at 10 Hz while active.
 - Hook callbacks only record and signal (Windows silently removes slow low-level hooks).
@@ -563,7 +573,8 @@ Every command fails with `AppError`, serialised as `{ kind, message }`. Errors f
   dot), clicker active (lit orange centre), task armed or paused (orange ¾ ring); the clicker icon wins over the
   timer icon.
 - Global shortcuts (`tauri-plugin-global-shortcut`, Rust API) are registered only by `hotkeys_apply`, which first
-  unregisters AFKit's previous ones. On press: clicker toggle with the last config (`clicker_set_config` /
+  unregisters AFKit's previous ones and passes the main keys of all valid shortcuts to `HookService::set_ignored_keys`
+  (pressing a hotkey never pauses a run that pauses on typing). On press: clicker toggle with the last config (`clicker_set_config` /
   `clicker_start`, else `ClickerConfig::default()`); capture point → `hotkey:capture-point` with the cursor
   position; mini toggle → `hotkey:mini-toggle`; kill foreground → `kill_foreground` → `process:killed` (a refused
   target is reported as one `protected` failure; no foreground window is only logged).

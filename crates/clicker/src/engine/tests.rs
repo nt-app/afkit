@@ -298,6 +298,12 @@ impl Harness {
         self.hooks.feed(HookEvent::MouseMove { pt: Point::new(1, 1), injected });
     }
 
+    /// A key press: `vk` down, then up.
+    fn feed_key(&self, vk: u32, injected: bool) {
+        self.hooks.feed(HookEvent::Key { vk, down: true, injected });
+        self.hooks.feed(HookEvent::Key { vk, down: false, injected });
+    }
+
     fn statuses(&self) -> Vec<(Duration, ClickerStatus)> {
         self.statuses.lock().clone()
     }
@@ -332,6 +338,7 @@ fn ms(n: u64) -> Duration {
 }
 
 const PAUSED_USER: ClickerState = ClickerState::Paused { reason: PauseReason::UserMoving };
+const PAUSED_TYPING: ClickerState = ClickerState::Paused { reason: PauseReason::UserTyping };
 const PAUSED_OWN: ClickerState = ClickerState::Paused { reason: PauseReason::OverOwnWindow };
 const PAUSED_ELEVATED: ClickerState = ClickerState::Paused { reason: PauseReason::ElevatedWindow };
 const COUNTDOWN: ClickerState = ClickerState::Countdown { remaining_ms: 0 };
@@ -1014,19 +1021,127 @@ fn stop_can_be_called_from_the_status_callback() {
 }
 
 #[test]
-fn pause_on_user_move_only_applies_to_point_mode() {
+fn pause_on_user_move_also_applies_to_cursor_mode() {
     let h = Harness::manual();
-    h.start(ClickerConfig { pause_on_user_move: true, ..config() });
-    assert_eq!(h.hooks.watcher_count(), 0, "cursor mode installs no watcher");
-    h.step_to(ms(50));
-    h.feed_move(false);
-    h.step_to(ms(300));
-    assert_eq!(h.backend.downs(), vec![ms(0), ms(100), ms(200), ms(300)]);
+    h.start(ClickerConfig { pause_on_user_move: true, resume_after_ms: 500, hold_ms: 0, ..config() });
+    assert_eq!(h.hooks.watcher_count(), 1, "cursor mode watches the mouse too");
+    h.step_to(ms(150));
+    h.feed_move(false); // paused from 150 until 650
+    h.step_to(ms(649));
+    assert_eq!(h.backend.downs(), vec![ms(0), ms(100)]);
+    assert_eq!(h.clicker().status().state, PAUSED_USER);
+    h.step_to(ms(750));
+    assert_eq!(h.backend.downs(), vec![ms(0), ms(100), ms(650), ms(750)]);
     h.clicker().stop();
+    assert_eq!(h.hooks.watcher_count(), 0);
 
     h.start(ClickerConfig { pause_on_user_move: false, ..point_with_pause() });
-    assert_eq!(h.hooks.watcher_count(), 0, "disabled pause installs no watcher");
+    assert_eq!(h.hooks.watcher_count(), 0, "disabled pauses install no watcher");
     h.clicker().stop();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pause on typing
+
+fn cursor_with_typing_pause() -> ClickerConfig {
+    ClickerConfig { pause_on_user_keys: true, resume_after_ms: 500, hold_ms: 0, ..config() }
+}
+
+const VK_A: u32 = 0x41;
+const VK_F6: u32 = 0x75;
+const VK_LSHIFT: u32 = 0xA0;
+
+#[test]
+fn typing_pauses_and_resumes_after_rest() {
+    let h = Harness::manual();
+    h.start(cursor_with_typing_pause());
+    assert_eq!(h.hooks.watcher_count(), 1);
+    h.step_to(ms(150));
+    h.feed_key(VK_A, false); // paused from 150 until 650
+    h.step_to(ms(400));
+    h.feed_key(VK_A, false); // typing on: the pause now lasts until 900
+    h.step_to(ms(899));
+    assert_eq!(h.backend.downs(), vec![ms(0), ms(100)]);
+    assert_eq!(h.clicker().status().state, PAUSED_TYPING);
+    h.step_to(ms(1_000));
+    assert_eq!(h.backend.downs(), vec![ms(0), ms(100), ms(900), ms(1_000)]);
+    h.clicker().stop();
+    assert_eq!(h.state_sequence(), vec![ClickerState::Running, PAUSED_TYPING, ClickerState::Running, ClickerState::Idle]);
+    assert_eq!(h.hooks.watcher_count(), 0);
+}
+
+#[test]
+fn modifiers_ignored_keys_injected_keys_and_movement_do_not_count_as_typing() {
+    let h = Harness::manual();
+    h.hooks.set_ignored_keys(&[VK_F6]);
+    h.start(cursor_with_typing_pause());
+    h.step_to(ms(50));
+    h.feed_key(VK_LSHIFT, false); // a modifier alone
+    h.feed_key(VK_F6, false); // an AFKit hotkey
+    h.feed_key(VK_A, true); // injected by some other program
+    h.feed_move(false); // only typing is watched
+    h.step_to(ms(300));
+    assert_eq!(h.backend.downs(), vec![ms(0), ms(100), ms(200), ms(300)]);
+    assert!(!h.state_sequence().contains(&PAUSED_TYPING));
+    h.clicker().stop();
+    h.hooks.set_ignored_keys(&[]);
+}
+
+#[test]
+fn the_pause_reason_follows_the_latest_input() {
+    let h = Harness::manual();
+    h.start(ClickerConfig { pause_on_user_move: true, ..cursor_with_typing_pause() });
+    h.step_to(ms(150));
+    h.feed_move(false);
+    h.virt().wait_parked();
+    assert_eq!(h.clicker().status().state, PAUSED_USER);
+    h.step_to(ms(300));
+    h.feed_key(VK_A, false); // typing while paused renames the pause and extends it to 800
+    h.virt().wait_parked();
+    assert_eq!(h.clicker().status().state, PAUSED_TYPING);
+    h.step_to(ms(900));
+    assert_eq!(h.backend.downs(), vec![ms(0), ms(100), ms(800), ms(900)]);
+    h.clicker().stop();
+    assert_eq!(
+        h.state_sequence(),
+        vec![ClickerState::Running, PAUSED_USER, PAUSED_TYPING, ClickerState::Running, ClickerState::Idle]
+    );
+}
+
+#[test]
+fn mixed_typing_and_movement_keep_the_typing_name() {
+    let h = Harness::manual();
+    h.start(ClickerConfig { pause_on_user_move: true, ..cursor_with_typing_pause() });
+    h.step_to(ms(150));
+    h.feed_key(VK_A, false);
+    for t in [200, 250, 300, 350, 400] {
+        // a held key repeats while the mouse moves: the name stays "typing"
+        h.step_to(ms(t));
+        h.feed_move(false);
+        h.feed_key(VK_A, false);
+    }
+    h.step_to(ms(800));
+    h.feed_move(false); // 400 ms after the last key: still typing
+    h.step_to(ms(950));
+    h.feed_move(false); // 550 ms after the last key: now the mouse names the pause
+    h.virt().wait_parked();
+    h.step_to(ms(1_500));
+    assert_eq!(h.backend.downs(), vec![ms(0), ms(100), ms(1_450)], "resumed 500 ms after the last input");
+    h.clicker().stop();
+    assert_eq!(
+        h.state_sequence(),
+        vec![ClickerState::Running, PAUSED_TYPING, PAUSED_USER, ClickerState::Running, ClickerState::Idle]
+    );
+}
+
+#[test]
+fn start_fails_when_typing_cannot_be_watched() {
+    let h = Harness::manual();
+    h.hooks.simulate_install_failure(true);
+    let err = h.clicker().start(cursor_with_typing_pause()).unwrap_err();
+    assert!(matches!(err, ClickerError::Hook(_)), "{err:?}");
+    assert!(!h.clicker().is_active());
+    assert_eq!(h.hooks.watcher_count(), 0);
 }
 
 // ---------------------------------------------------------------------------------------------

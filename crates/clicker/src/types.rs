@@ -146,9 +146,15 @@ pub struct ClickerConfig {
     pub stop: StopCondition,
     /// Countdown before the first click, `0 ..= 10_000` ms.
     pub start_delay_ms: u64,
-    /// Pause while the user physically moves the mouse; only meaningful for [`Target::Point`].
+    /// Pause while the user physically moves the mouse, in both target modes.
     pub pause_on_user_move: bool,
-    /// Resume after this long without physical movement, `250 ..= 60_000` ms.
+    /// Pause while the user types on the physical keyboard. Modifier keys alone and the keys set
+    /// with [`HookService::set_ignored_keys`](crate::HookService::set_ignored_keys) (AFKit's own
+    /// hotkeys) do not count. Absent in older configs, where it means `false`.
+    #[serde(default)]
+    pub pause_on_user_keys: bool,
+    /// Resume after this long without physical mouse movement or key presses (whichever of the two
+    /// is watched), `250 ..= 60_000` ms.
     pub resume_after_ms: u64,
 }
 
@@ -214,7 +220,7 @@ fn check_range(field: &str, value: u64, min: u64, max: u64) -> Result<(), Clicke
 
 impl Default for ClickerConfig {
     /// SPEC §5 defaults: at cursor, left, single, 10 ms hold, 100 ms interval, no jitter,
-    /// never stop, no countdown, pause on user move after 2 s of rest.
+    /// never stop, no countdown, pause on user move (not on typing), resume after 2 s of rest.
     fn default() -> Self {
         Self {
             target: Target::Cursor,
@@ -227,6 +233,7 @@ impl Default for ClickerConfig {
             stop: StopCondition::Never,
             start_delay_ms: 0,
             pause_on_user_move: true,
+            pause_on_user_keys: false,
             resume_after_ms: 2_000,
         }
     }
@@ -236,8 +243,10 @@ impl Default for ClickerConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PauseReason {
-    /// The user is physically moving the mouse ([`Target::Point`] with pause on user move).
+    /// The user is physically moving the mouse ([`ClickerConfig::pause_on_user_move`]).
     UserMoving,
+    /// The user is typing on the physical keyboard ([`ClickerConfig::pause_on_user_keys`]).
+    UserTyping,
     /// The click point is covered by an AFKit window; clicks are skipped until it is not.
     OverOwnWindow,
     /// The window under the click point runs at a higher integrity level than AFKit (for example "as
@@ -343,6 +352,7 @@ mod tests {
         roundtrip(&ClickKind::Single, json!("single"));
         roundtrip(&ClickKind::Double, json!("double"));
         roundtrip(&PauseReason::UserMoving, json!("userMoving"));
+        roundtrip(&PauseReason::UserTyping, json!("userTyping"));
         roundtrip(&PauseReason::OverOwnWindow, json!("overOwnWindow"));
         roundtrip(&PauseReason::ElevatedWindow, json!("elevatedWindow"));
     }
@@ -395,10 +405,19 @@ mod tests {
                 "stop": { "kind": "never" },
                 "startDelayMs": 0,
                 "pauseOnUserMove": true,
+                "pauseOnUserKeys": false,
                 "resumeAfterMs": 2000
             }),
         );
         config.validate().unwrap();
+    }
+
+    #[test]
+    fn config_without_pause_on_user_keys_means_off() {
+        let mut json = serde_json::to_value(ClickerConfig { pause_on_user_keys: true, ..Default::default() }).unwrap();
+        json.as_object_mut().unwrap().remove("pauseOnUserKeys");
+        let config: ClickerConfig = serde_json::from_value(json).unwrap();
+        assert!(!config.pause_on_user_keys);
     }
 
     #[test]

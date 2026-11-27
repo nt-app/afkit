@@ -9,7 +9,7 @@ use std::thread;
 use afkit_process::{KillFailure, KillFailureReason, KillReport, ProcessError};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
 use crate::events::{self, ProcessKilled};
 use crate::state::AppState;
@@ -137,6 +137,86 @@ fn plan(config: &HotkeyConfig) -> Vec<Planned> {
         .collect()
 }
 
+/// Letter, digit, function and numpad keys in Windows virtual-key order (`VK_A` = 0x41, `VK_0` = 0x30,
+/// `VK_F1` = 0x70, `VK_NUMPAD0` = 0x60).
+const LETTERS: [Code; 26] = [
+    Code::KeyA, Code::KeyB, Code::KeyC, Code::KeyD, Code::KeyE, Code::KeyF, Code::KeyG, Code::KeyH, Code::KeyI,
+    Code::KeyJ, Code::KeyK, Code::KeyL, Code::KeyM, Code::KeyN, Code::KeyO, Code::KeyP, Code::KeyQ, Code::KeyR,
+    Code::KeyS, Code::KeyT, Code::KeyU, Code::KeyV, Code::KeyW, Code::KeyX, Code::KeyY, Code::KeyZ,
+];
+const DIGITS: [Code; 10] = [
+    Code::Digit0, Code::Digit1, Code::Digit2, Code::Digit3, Code::Digit4, Code::Digit5, Code::Digit6, Code::Digit7,
+    Code::Digit8, Code::Digit9,
+];
+const FUNCTION_KEYS: [Code; 24] = [
+    Code::F1, Code::F2, Code::F3, Code::F4, Code::F5, Code::F6, Code::F7, Code::F8, Code::F9, Code::F10, Code::F11,
+    Code::F12, Code::F13, Code::F14, Code::F15, Code::F16, Code::F17, Code::F18, Code::F19, Code::F20, Code::F21,
+    Code::F22, Code::F23, Code::F24,
+];
+const NUMPAD_DIGITS: [Code; 10] = [
+    Code::Numpad0, Code::Numpad1, Code::Numpad2, Code::Numpad3, Code::Numpad4, Code::Numpad5, Code::Numpad6,
+    Code::Numpad7, Code::Numpad8, Code::Numpad9,
+];
+
+/// The Windows virtual-key code of a shortcut's main key (the same table `global-hotkey` registers with);
+/// `None` for keys a hotkey is unlikely to use.
+fn virtual_key(code: Code) -> Option<u32> {
+    let offset = |keys: &[Code], base: u32| keys.iter().position(|k| *k == code).map(|i| base + i as u32);
+    offset(&LETTERS, 0x41)
+        .or_else(|| offset(&DIGITS, 0x30))
+        .or_else(|| offset(&FUNCTION_KEYS, 0x70))
+        .or_else(|| offset(&NUMPAD_DIGITS, 0x60))
+        .or(match code {
+            Code::Backspace => Some(0x08),
+            Code::Tab => Some(0x09),
+            Code::Enter | Code::NumpadEnter => Some(0x0D),
+            Code::Pause => Some(0x13),
+            Code::CapsLock => Some(0x14),
+            Code::Escape => Some(0x1B),
+            Code::Space => Some(0x20),
+            Code::PageUp => Some(0x21),
+            Code::PageDown => Some(0x22),
+            Code::End => Some(0x23),
+            Code::Home => Some(0x24),
+            Code::ArrowLeft => Some(0x25),
+            Code::ArrowUp => Some(0x26),
+            Code::ArrowRight => Some(0x27),
+            Code::ArrowDown => Some(0x28),
+            Code::PrintScreen => Some(0x2C),
+            Code::Insert => Some(0x2D),
+            Code::Delete => Some(0x2E),
+            Code::NumpadMultiply => Some(0x6A),
+            Code::NumpadAdd => Some(0x6B),
+            Code::NumpadSubtract => Some(0x6D),
+            Code::NumpadDecimal => Some(0x6E),
+            Code::NumpadDivide => Some(0x6F),
+            Code::NumLock => Some(0x90),
+            Code::ScrollLock => Some(0x91),
+            Code::Semicolon => Some(0xBA),
+            Code::Equal => Some(0xBB),
+            Code::Comma => Some(0xBC),
+            Code::Minus => Some(0xBD),
+            Code::Period => Some(0xBE),
+            Code::Slash => Some(0xBF),
+            Code::Backquote => Some(0xC0),
+            Code::BracketLeft => Some(0xDB),
+            Code::Backslash => Some(0xDC),
+            Code::BracketRight => Some(0xDD),
+            Code::Quote => Some(0xDE),
+            _ => None,
+        })
+}
+
+/// Main keys of every valid AFKit shortcut, registered or not: pressing them is not typing for the
+/// clicker's pause on typing. Pure.
+fn ignored_keys(planned: &[Planned]) -> Vec<u32> {
+    planned
+        .iter()
+        .filter_map(|p| p.shortcut.as_ref().ok().copied().flatten())
+        .filter_map(|shortcut| virtual_key(shortcut.key))
+        .collect()
+}
+
 /// `hotkeys_apply`: replaces every AFKit shortcut with `config`; one result per action.
 pub fn apply(app: &AppHandle, state: &AppState, config: &HotkeyConfig) -> Vec<HotkeyResult> {
     let manager = app.global_shortcut();
@@ -148,7 +228,9 @@ pub fn apply(app: &AppHandle, state: &AppState, config: &HotkeyConfig) -> Vec<Ho
         }
     }
     let mut bound = Vec::new();
-    let results = plan(config)
+    let planned = plan(config);
+    state.hooks.set_ignored_keys(&ignored_keys(&planned));
+    let results = planned
         .into_iter()
         .map(|planned| {
             let error = match planned.shortcut {
@@ -322,5 +404,29 @@ mod tests {
             kill_foreground: None,
         });
         assert_eq!(planned[1].shortcut, Err(HotkeyError::Duplicate));
+    }
+
+    #[test]
+    fn hotkey_main_keys_become_ignored_keys() {
+        // Defaults: F6, F7, F8 and Ctrl+Alt+F4 → VK_F6, VK_F7, VK_F8, VK_F4 (the modifiers never count anyway).
+        assert_eq!(ignored_keys(&plan(&HotkeyConfig::default())), vec![0x75, 0x76, 0x77, 0x73]);
+        let planned = plan(&HotkeyConfig {
+            clicker_toggle: Some("Ctrl+Shift+K".into()),
+            capture_point: Some("Alt+5".into()),
+            mini_toggle: Some("Ctrl+Shift+Nope".into()), // invalid: nothing to ignore
+            kill_foreground: Some("Numpad7".into()),
+        });
+        assert_eq!(ignored_keys(&planned), vec![0x4B, 0x35, 0x67]);
+    }
+
+    #[test]
+    fn virtual_keys_match_windows() {
+        assert_eq!(virtual_key(Code::KeyA), Some(0x41));
+        assert_eq!(virtual_key(Code::KeyZ), Some(0x5A));
+        assert_eq!(virtual_key(Code::Digit9), Some(0x39));
+        assert_eq!(virtual_key(Code::F24), Some(0x87));
+        assert_eq!(virtual_key(Code::Numpad0), Some(0x60));
+        assert_eq!(virtual_key(Code::Space), Some(0x20));
+        assert_eq!(virtual_key(Code::Quote), Some(0xDE));
     }
 }

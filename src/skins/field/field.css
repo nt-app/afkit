@@ -240,7 +240,7 @@
 [data-skin="field"] .prow { padding: 0 calc(16px - var(--sbw, 0px)) 0 16px; border-radius: 0; border-bottom: 1px solid var(--line); }
 [data-skin="field"] .pexp { left: 0; width: 16px; justify-content: center; }
 [data-skin="field"] .foot { margin: 12px 16px 0; }
-[data-skin="field"] .sched { margin: 16px 16px 0; }
+[data-skin="field"] .sched { margin: 12px 16px; }
 [data-skin="field"] .prow:hover { background: var(--surface); }
 [data-skin="field"] .prow[aria-pressed="true"] { background: var(--track); box-shadow: inset 2px 0 0 var(--ink); }
 [data-skin="field"] .prow[aria-pressed="true"]::before { display: none; }

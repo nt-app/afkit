@@ -100,6 +100,18 @@ pub fn clicker_line(lang: Lang, state: &ClickerState) -> Option<String> {
         (
             Lang::Ru,
             ClickerState::Paused {
+                reason: PauseReason::UserTyping,
+            },
+        ) => "Кликер: пауза, ввод с клавиатуры".to_owned(),
+        (
+            Lang::En,
+            ClickerState::Paused {
+                reason: PauseReason::UserTyping,
+            },
+        ) => "Clicker: paused, typing".to_owned(),
+        (
+            Lang::Ru,
+            ClickerState::Paused {
                 reason: PauseReason::OverOwnWindow,
             },
         ) => "Кликер: пауза, точка под окном AFKit".to_owned(),

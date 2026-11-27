@@ -53,6 +53,16 @@ describe('settings migration', () => {
     expect(out.processes.waitS).toBe(1);
   });
 
+  it('turns pause on typing off for settings saved before it existed, and keeps it when set', () => {
+    const old = migrateSettings({ schemaVersion: 1, clicker: { pauseOnUserMove: false, resumeAfterMs: 3000 } });
+    expect(old.clicker.pauseOnUserKeys).toBe(false);
+    expect(old.clicker.pauseOnUserMove).toBe(false);
+    expect(toClickerConfig(old.clicker)).toMatchObject({ pauseOnUserMove: false, pauseOnUserKeys: false, resumeAfterMs: 3000 });
+    const on = migrateSettings({ schemaVersion: 1, clicker: { pauseOnUserKeys: true } });
+    expect(on.clicker.pauseOnUserKeys).toBe(true);
+    expect(toClickerConfig(on.clicker).pauseOnUserKeys).toBe(true);
+  });
+
   it('keeps disabled hotkeys and drops broken ones', () => {
     const out = migrateSettings({ hotkeys: { clickerToggle: null, capturePoint: '  ', miniToggle: 42, killForeground: 'Ctrl+Alt+K' } });
     expect(out.hotkeys).toEqual({ clickerToggle: null, capturePoint: null, miniToggle: 'F8', killForeground: 'Ctrl+Alt+K' });

@@ -1,5 +1,6 @@
 // The Processes tab (SPEC §7): searchable, sortable list grouped by executable, «Прицел», the end-process
-// panel (graceful/force, children, now/in/at, hold to confirm) and the scheduled timers.
+// panel (graceful/force, children, now/in/at, hold to confirm) and the scheduled timers, which sit at the
+// top of the tab so armed timers are always in view.
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -76,7 +77,8 @@ export function ProcessesPane({ active }: { active: boolean }) {
     if (!row) return;
     const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
     const bottom = top + row.offsetHeight + 8;
-    const view = list.clientHeight - h - 12;
+    // never below one row, so a short window (many timers above, the panel below) still scrolls the row into view
+    const view = Math.max(row.offsetHeight + 8, list.clientHeight - h - 12);
     if (bottom > list.scrollTop + view || top < list.scrollTop) {
       list.scrollTo({ top: Math.max(0, bottom - view), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     }
@@ -137,6 +139,7 @@ export function ProcessesPane({ active }: { active: boolean }) {
 
   return (
     <>
+      <Scheduled />
       <div className="plate">
         <div className="plate-row">
           {aiming ? (
@@ -205,7 +208,6 @@ export function ProcessesPane({ active }: { active: boolean }) {
             {t('proc.hidden')} <span className="mono">{snapshot.hiddenSystemCount}</span>
           </p>
         ) : null}
-        <Scheduled />
       </div>
       <KillPanel
         panelRef={panelRef}
@@ -466,7 +468,7 @@ function Scheduled() {
   const now = useTicker(tasks.length > 0, 250);
   if (tasks.length === 0) return null;
   return (
-    <div className="sched">
+    <div className="sched scroll">
       <SectionHeaderSlot label={t('proc.scheduled')} />
       {tasks.map((task) => (
         <ScheduledRow key={task.id} task={task} now={now} />

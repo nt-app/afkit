@@ -46,9 +46,11 @@ export interface ClickerConfig {
   stop: StopCondition;
   /** 0..=10_000 ms. */
   startDelayMs: number;
-  /** Only used with a `point` target. */
+  /** Pause while the user moves the mouse (both target modes). */
   pauseOnUserMove: boolean;
-  /** 250..=60_000 ms. */
+  /** Pause while the user types; modifiers alone and AFKit's hotkeys do not count. */
+  pauseOnUserKeys: boolean;
+  /** 250..=60_000 ms without movement or typing (whichever is watched) before clicking resumes. */
   resumeAfterMs: number;
 }
 
@@ -64,16 +66,18 @@ export const DEFAULT_CLICKER_CONFIG: Readonly<ClickerConfig> = Object.freeze({
   stop: { kind: 'never' },
   startDelayMs: 0,
   pauseOnUserMove: true,
+  pauseOnUserKeys: false,
   resumeAfterMs: 2_000,
 } satisfies ClickerConfig);
 
 /**
- * - `userMoving`: the user moves the mouse (point target with pause on user move);
+ * - `userMoving`: the user moves the mouse (pause on user move);
+ * - `userTyping`: the user types (pause on typing);
  * - `overOwnWindow`: an AFKit window covers the click point;
  * - `elevatedWindow`: the window under the click point runs as administrator and AFKit does not, so Windows
  *   would drop the clicks (UIPI); show the hint and "Restart as administrator" (SPEC §5).
  */
-export type PauseReason = 'userMoving' | 'overOwnWindow' | 'elevatedWindow';
+export type PauseReason = 'userMoving' | 'userTyping' | 'overOwnWindow' | 'elevatedWindow';
 
 export type ClickerState =
   | { state: 'idle' }

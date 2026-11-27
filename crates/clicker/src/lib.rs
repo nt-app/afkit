@@ -9,7 +9,7 @@
 //!   pausing while the user moves the mouse.
 //! - [`InputBackend`] abstracts the OS; [`SendInputBackend`] is the real one.
 //! - [`HookService`] owns the `afkit-hooks` thread with the low-level mouse/keyboard hooks used
-//!   for user-move detection and [`HookService::capture_click`].
+//!   to detect the user moving the mouse or typing, and for [`HookService::capture_click`].
 //! - [`cursor_position`], [`virtual_screen`] and [`grab_rgba`] read the screen.
 //!
 //! All coordinates are physical pixels in virtual-screen space, whatever the process DPI
@@ -29,7 +29,7 @@ mod win;
 pub use backend::{InputBackend, SendInputBackend};
 pub use engine::Clicker;
 pub use error::ClickerError;
-pub use hooks::{HookService, WatchGuard};
+pub use hooks::{HookService, UserInput, WatchGuard};
 pub use screen::{MAX_GRAB_HALF, cursor_position, grab_rgba, virtual_screen};
 pub use types::{
     ClickKind, ClickerConfig, ClickerState, ClickerStatus, MouseButton, PauseReason, PixelGrab, Point, Rect,

@@ -74,10 +74,17 @@ export function ClickerForm({ className }: { className: string }) {
   // the plural follows the number as shown: «2,5 клика», but «10 кликов» (a rounded rate counts as whole)
   const rateCount = /[.,]/.test(rateText) ? rate : Math.round(rate);
   const showSeconds = (ms: number): string => `${msToText(ms, 's', lang)}${NBSP}${t('units.s')}`;
+  const pauseOn = c.pauseOnUserMove || c.pauseOnUserKeys;
   const summary = t('clicker.moreSummary', {
     hold: `${c.holdMs}${NBSP}${t('units.ms')}`,
     delay: showSeconds(c.startDelayMs),
-    pause: c.pauseOnUserMove ? t('clicker.pauseOn') : t('clicker.pauseOff'),
+    pause: c.pauseOnUserMove
+      ? c.pauseOnUserKeys
+        ? t('clicker.pauseSummaryBoth')
+        : t('clicker.pauseSummaryMouse')
+      : c.pauseOnUserKeys
+        ? t('clicker.pauseSummaryKeys')
+        : t('clicker.pauseOff'),
   });
 
   return (
@@ -291,13 +298,17 @@ export function ClickerForm({ className }: { className: string }) {
             />
           </div>
           <div className="row row--r">
-            <span className="row-k">
-              {t('clicker.pauseMove')}
-              <span className="hint">{t('clicker.pauseMoveHint')}</span>
-            </span>
+            <span className="row-k">{t('clicker.pauseMove')}</span>
             <Toggle checked={c.pauseOnUserMove} onChange={(v) => setClicker('pauseOnUserMove', v)} label={t('clicker.pauseMove')} />
           </div>
-          <div className={`row row--r${c.pauseOnUserMove ? '' : ' is-off'}`}>
+          <div className="row row--r">
+            <span className="row-k">
+              {t('clicker.pauseKeys')}
+              <span className="hint">{t('clicker.pauseKeysHint')}</span>
+            </span>
+            <Toggle checked={c.pauseOnUserKeys} onChange={(v) => setClicker('pauseOnUserKeys', v)} label={t('clicker.pauseKeys')} />
+          </div>
+          <div className={`row row--r${pauseOn ? '' : ' is-off'}`}>
             <span className="hint">{t('clicker.resume')}</span>
             <NumberField
               className="field--num"
@@ -308,7 +319,7 @@ export function ClickerForm({ className }: { className: string }) {
               min={LIMITS.resumeAfterMs[0]}
               max={LIMITS.resumeAfterMs[1]}
               step={[1000, 1000]}
-              disabled={!c.pauseOnUserMove}
+              disabled={!pauseOn}
               onChange={(v) => setClicker('resumeAfterMs', v)}
             />
           </div>

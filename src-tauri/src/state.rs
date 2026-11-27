@@ -86,7 +86,7 @@ pub struct AppState {
     pub own_pid: u32,
     /// Whether AFKit runs elevated.
     pub elevated: bool,
-    /// Low-level hooks (user-move detection, click capture).
+    /// Low-level hooks (user movement and typing detection, click capture).
     pub hooks: Arc<HookService>,
     /// The click engine.
     pub clicker: Clicker,
@@ -238,6 +238,9 @@ fn tray_key(state: &afkit_clicker::ClickerState) -> (u8, u64) {
         ClickerState::Paused {
             reason: PauseReason::ElevatedWindow,
         } => (5, 0),
+        ClickerState::Paused {
+            reason: PauseReason::UserTyping,
+        } => (6, 0),
     }
 }
 

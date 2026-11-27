@@ -34,7 +34,7 @@ use self::schedule::{
 use self::status::{Phase, Stats, StatusCallback, StatusEmitter, StatusSink};
 use crate::backend::InputBackend;
 use crate::error::ClickerError;
-use crate::hooks::{HookService, WatchGuard};
+use crate::hooks::{HookService, UserInput, WatchGuard};
 use crate::types::{
     ClickKind, ClickerConfig, ClickerStatus, MouseButton, PauseReason, Point, StopCondition, StopReason, Target,
 };
@@ -49,15 +49,19 @@ const STATUS_TICK: Duration = Duration::from_millis(100);
 const SKIPPED_RECHECK: Duration = Duration::from_millis(100);
 /// Minimum spacing of status callbacks caused by state changes (≤ 40 Hz when the state flaps).
 const MIN_EMIT_GAP: Duration = Duration::from_millis(25);
+/// A key press keeps a pause named "typing" for this long even while the mouse moves, so mixed input
+/// (a held key with auto-repeat plus movement) does not flip the name back and forth.
+const TYPING_HOLD: Duration = Duration::from_millis(500);
 /// A coarse wake-up (status tick, time limit) closer than this before a click is merged into the
 /// click's precise wake-up so it cannot make the click late.
 const PRECISE_GUARD: Duration = Duration::from_millis(2);
 
-/// Physical mouse movement observed by the hook during one run.
+/// Physical user input (mouse movement and/or typing, as configured) observed by the hook during
+/// one run.
 #[derive(Default)]
 struct MoveSignal {
     state: Mutex<MoveState>,
-    /// Set while the engine wants to be woken by movement (clicking); cleared while paused.
+    /// Set while the engine wants to be woken by input (clicking); cleared while paused.
     want_wake: AtomicBool,
 }
 
@@ -65,18 +69,46 @@ struct MoveSignal {
 struct MoveState {
     seq: u64,
     last: Option<Instant>,
+    /// The most recent key press.
+    last_key: Option<Instant>,
+    /// What names the pause: the latest input, except that movement within [`TYPING_HOLD`] of a
+    /// key press still counts as typing.
+    last_kind: Option<UserInput>,
+}
+
+impl MoveState {
+    /// The pause reason for the most recent input.
+    fn reason(&self) -> PauseReason {
+        match self.last_kind {
+            Some(UserInput::Keyboard) => PauseReason::UserTyping,
+            Some(UserInput::Mouse) | None => PauseReason::UserMoving,
+        }
+    }
 }
 
 impl MoveSignal {
-    /// Called on the hook thread for every physical movement event: record and signal only.
-    fn record(&self, rt: &dyn Runtime) {
+    /// Called on the hook thread for every physical input event: record and signal only.
+    fn record(&self, rt: &dyn Runtime, kind: UserInput) {
         let now = rt.now();
-        {
+        let kind_changed = {
             let mut state = self.state.lock();
             state.seq += 1;
             state.last = Some(now);
-        }
-        if self.want_wake.load(Ordering::SeqCst) {
+            let shown = match kind {
+                UserInput::Keyboard => {
+                    state.last_key = Some(now);
+                    UserInput::Keyboard
+                }
+                UserInput::Mouse if state.last_key.is_some_and(|key| now.saturating_duration_since(key) < TYPING_HOLD) => {
+                    UserInput::Keyboard
+                }
+                UserInput::Mouse => UserInput::Mouse,
+            };
+            state.last_kind.replace(shown) != Some(shown)
+        };
+        // While paused the engine sleeps through movement; a change of kind still wakes it so the
+        // pause gets its new name (rare: once per switch between mouse and keyboard).
+        if kind_changed || self.want_wake.load(Ordering::SeqCst) {
             rt.notify();
         }
     }
@@ -86,7 +118,7 @@ impl MoveSignal {
     }
 }
 
-/// The user-move watcher of one run; dropping it unregisters the hook callback.
+/// The user-input watcher of one run; dropping it unregisters the hook callback.
 struct UserMoveWatch {
     _guard: WatchGuard,
     signal: Arc<MoveSignal>,
@@ -232,7 +264,7 @@ impl Clicker {
     /// Returns once the engine has taken over: [`status`](Self::status) already shows the new
     /// run. Errors: [`ClickerError::InvalidConfig`]; [`ClickerError::PointOffScreen`] when a
     /// [`Target::Point`] is not on any monitor; [`ClickerError::Hook`] when pause-on-user-move
-    /// cannot watch the mouse; [`ClickerError::EngineUnavailable`].
+    /// or pause-on-typing cannot watch the mouse or keyboard; [`ClickerError::EngineUnavailable`].
     pub fn start(&self, config: ClickerConfig) -> Result<(), ClickerError> {
         config.validate()?;
         if let Target::Point { x, y } = config.target {
@@ -243,13 +275,15 @@ impl Clicker {
         if !self.inner.alive.load(Ordering::SeqCst) {
             return Err(ClickerError::EngineUnavailable);
         }
-        let watch = if matches!(config.target, Target::Point { .. }) && config.pause_on_user_move {
+        let watch = if config.pause_on_user_move || config.pause_on_user_keys {
             let signal = Arc::new(MoveSignal::default());
             let recorder = Arc::clone(&signal);
             let rt = Arc::clone(&self.inner.rt);
-            let guard = self.inner.hooks.watch_user_moves(move || recorder.record(rt.as_ref()));
+            let guard = self.inner.hooks.watch_user_input(config.pause_on_user_move, config.pause_on_user_keys, move |kind| {
+                recorder.record(rt.as_ref(), kind);
+            });
             if !guard.is_active() {
-                return Err(ClickerError::Hook("cannot watch for physical mouse movement".into()));
+                return Err(ClickerError::Hook("cannot watch for physical mouse movement or typing".into()));
             }
             Some(UserMoveWatch { _guard: guard, signal })
         } else {
@@ -351,7 +385,8 @@ enum RunPhase {
     Countdown { until: Instant },
     /// Clicking on schedule; `covered` while clicks are skipped (over an AFKit or an elevated window).
     Clicking { covered: Option<PauseReason> },
-    UserPause,
+    /// Waiting for the user to stop moving the mouse or typing; `reason` names the latest input.
+    UserPause { reason: PauseReason },
 }
 
 /// Scheduling state of the active run.
@@ -402,12 +437,12 @@ impl RunState {
         self.moves.as_ref().map(|m| m.snapshot())
     }
 
-    /// Whether physical movement happened less than `resume_after` ago.
+    /// Whether physical input (movement or typing) happened less than `resume_after` ago.
     fn moved_recently(&self, moves: Option<MoveState>, now: Instant) -> bool {
         moves.and_then(|m| m.last).is_some_and(|last| now < last + self.resume_after)
     }
 
-    /// When a user-move pause may end.
+    /// When a user-input pause may end.
     fn resume_at(&self, now: Instant) -> Instant {
         self.moves_now().and_then(|m| m.last).map_or(now, |last| last + self.resume_after)
     }
@@ -536,9 +571,17 @@ impl Engine {
                     self.enter_clicking(&mut run, now);
                     continue;
                 }
-                RunPhase::UserPause if run.resume_at(now) <= now => {
+                RunPhase::UserPause { .. } if run.resume_at(now) <= now => {
                     self.enter_clicking(&mut run, now);
                     continue;
+                }
+                RunPhase::UserPause { reason } => {
+                    // Typing after moving the mouse (or the other way round) renames the pause.
+                    if let Some(latest) = moves.map(|m| m.reason()).filter(|r| *r != reason) {
+                        run.phase = RunPhase::UserPause { reason: latest };
+                        self.inner.stats.lock().set_phase(Phase::Paused(latest), now);
+                        self.request_emit(&mut run, now);
+                    }
                 }
                 RunPhase::Clicking { .. } => {
                     if run.time_limit.is_some_and(|limit| self.inner.stats.lock().elapsed(now) >= limit) {
@@ -550,7 +593,7 @@ impl Engine {
                         continue;
                     }
                 }
-                RunPhase::Countdown { .. } | RunPhase::UserPause => {}
+                RunPhase::Countdown { .. } => {}
             }
             if run.next_emit_at().is_some_and(|at| now >= at) {
                 self.emit_now(&mut run, now);
@@ -643,7 +686,7 @@ impl Engine {
         })
     }
 
-    /// Starts (or resumes) clicking now, unless the user is still moving the mouse.
+    /// Starts (or resumes) clicking now, unless the user is still moving the mouse or typing.
     fn enter_clicking(&mut self, run: &mut RunState, now: Instant) {
         // Ask for wake-ups before looking at the last movement, so none can slip in between.
         run.set_want_wake(true);
@@ -661,8 +704,9 @@ impl Engine {
 
     fn enter_user_pause(&mut self, run: &mut RunState, now: Instant) {
         run.set_want_wake(false);
-        run.phase = RunPhase::UserPause;
-        self.inner.stats.lock().set_phase(Phase::Paused(PauseReason::UserMoving), now);
+        let reason = run.moves_now().map_or(PauseReason::UserMoving, |m| m.reason());
+        run.phase = RunPhase::UserPause { reason };
+        self.inner.stats.lock().set_phase(Phase::Paused(reason), now);
         self.request_emit(run, now);
     }
 
@@ -678,7 +722,7 @@ impl Engine {
     }
 
     /// One click attempt: optional move → down → hold → up (twice for a double click) → move
-    /// back. Stops early, releasing the button, on a command or physical mouse movement.
+    /// back. Stops early, releasing the button, on a command or physical user input.
     fn click(&mut self, run: &RunState, moves_seq: Option<u64>) -> Outcome {
         let backend = Arc::clone(&self.inner.backend);
         let config = &run.config;
@@ -776,7 +820,7 @@ impl Engine {
         let mut precise = None;
         match run.phase {
             RunPhase::Countdown { until } => coarse = earliest(coarse, until),
-            RunPhase::UserPause => coarse = earliest(coarse, run.resume_at(now)),
+            RunPhase::UserPause { .. } => coarse = earliest(coarse, run.resume_at(now)),
             RunPhase::Clicking { covered } => {
                 precise = Some(run.next_click_at);
                 if let (None, Some(limit)) = (covered, run.time_limit) {

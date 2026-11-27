@@ -43,6 +43,7 @@ export interface ClickerValues {
   stopClicks: number;
   startDelayMs: number;
   pauseOnUserMove: boolean;
+  pauseOnUserKeys: boolean;
   resumeAfterMs: number;
 }
 
@@ -132,6 +133,7 @@ export function defaultClickerValues(): ClickerValues {
     stopClicks: 500,
     startDelayMs: 0,
     pauseOnUserMove: true,
+    pauseOnUserKeys: false,
     resumeAfterMs: 2_000,
   };
 }
@@ -184,6 +186,7 @@ export function toClickerConfig(v: ClickerValues): ClickerConfig {
           : { kind: 'never' },
     startDelayMs: v.startDelayMs,
     pauseOnUserMove: v.pauseOnUserMove,
+    pauseOnUserKeys: v.pauseOnUserKeys,
     resumeAfterMs: v.resumeAfterMs,
   };
 }
@@ -256,6 +259,7 @@ function clickerValues(raw: unknown, d: ClickerValues): ClickerValues {
     stopClicks: int(o.stopClicks, LIMITS.stopClicks, d.stopClicks),
     startDelayMs: int(o.startDelayMs, LIMITS.startDelayMs, d.startDelayMs),
     pauseOnUserMove: bool(o.pauseOnUserMove, d.pauseOnUserMove),
+    pauseOnUserKeys: bool(o.pauseOnUserKeys, d.pauseOnUserKeys),
     resumeAfterMs: int(o.resumeAfterMs, LIMITS.resumeAfterMs, d.resumeAfterMs),
   };
 }
