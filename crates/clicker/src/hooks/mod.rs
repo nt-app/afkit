@@ -6,6 +6,11 @@
 //!   exists at all.
 //! - Hook callbacks only record and signal: they never block, never call into the UI and catch
 //!   panics, because Windows silently removes low-level hooks that answer slowly.
+//! - While the keyboard hook is installed it is put back on top of the hook chain 300 ms after
+//!   every foreground change and every 5 s. Low-level hooks are called newest first, and some
+//!   programs (the Remote Desktop client, mstsc.exe) install their own keyboard hook when their
+//!   window is activated and do not pass the keys on, so without this AFKit would not see typing
+//!   in their windows.
 //! - Injected events (`LLMHF_INJECTED`, or AFKit's own input signature) never count as user
 //!   movement and are never captured, so AFKit's own clicks and cursor moves cannot trigger
 //!   anything.
@@ -20,11 +25,13 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{RecvTimeoutError, Sender};
 use parking_lot::{Condvar, Mutex};
-use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{GetCurrentThreadId, THREAD_PRIORITY_HIGHEST};
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, HC_ACTION, HHOOK, HOOKPROC, KBDLLHOOKSTRUCT, KillTimer,
+    CallNextHookEx, DispatchMessageW, EVENT_SYSTEM_FOREGROUND, GetMessageW, HC_ACTION, HHOOK, HOOKPROC,
+    KBDLLHOOKSTRUCT, KillTimer, WINEVENT_OUTOFCONTEXT,
     LLKHF_INJECTED, LLKHF_LOWER_IL_INJECTED, LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED, MSG, MSLLHOOKSTRUCT,
     PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetTimer, SetWindowsHookExW, TranslateMessage,
     UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WINDOWS_HOOK_ID, WM_APP, WM_KEYDOWN, WM_LBUTTONDOWN,
@@ -45,6 +52,14 @@ use crate::win::{disable_power_throttling_for_current_thread, set_current_thread
 const WM_AFKIT_SYNC: u32 = WM_APP + 0x41;
 /// Thread message: leave the message loop.
 const WM_AFKIT_QUIT: u32 = WM_APP + 0x42;
+/// Thread message: the foreground window changed (posted by the WinEvent callback).
+const WM_AFKIT_FOREGROUND: u32 = WM_APP + 0x43;
+/// Delay after a foreground change before the keyboard hook is put back on top of the hook chain,
+/// so it lands after a hook the newly active program installs on activation (mstsc.exe does).
+const KEYBOARD_REFRESH_DELAY_MS: u32 = 300;
+/// Period of the same refresh while the keyboard hook is installed, for hooks other programs
+/// install without a foreground change.
+const KEYBOARD_REFRESH_PERIOD_MS: u32 = 5_000;
 /// How long callers wait for the hook thread to apply a change.
 const SYNC_TIMEOUT: Duration = Duration::from_secs(2);
 /// Period of the housekeeping timer that expires pending swallows.
@@ -624,7 +639,20 @@ impl MoveStream {
 struct InstalledHooks {
     mouse: Option<HHOOK>,
     keyboard: Option<HHOOK>,
+    /// Housekeeping timer (pending swallows of a capture).
     timer: usize,
+    /// Keeps the keyboard hook on top while it is installed (see the module docs).
+    on_top: KeyboardOnTop,
+}
+
+/// What keeps the keyboard hook on top of the hook chain: a foreground WinEvent hook and two timers.
+#[derive(Default)]
+struct KeyboardOnTop {
+    active: bool,
+    foreground: Option<HWINEVENTHOOK>,
+    /// One-shot refresh shortly after a foreground change; 0 when not pending.
+    soon: usize,
+    periodic: usize,
 }
 
 impl InstalledHooks {
@@ -639,6 +667,7 @@ impl InstalledHooks {
         if let Err(err) = toggle_hook(&mut self.keyboard, needs.keyboard, WH_KEYBOARD_LL, Some(keyboard_proc)) {
             errors.push(format!("WH_KEYBOARD_LL: {err}"));
         }
+        self.keep_keyboard_on_top(self.keyboard.is_some());
         if needs.housekeeping && self.timer == 0 {
             // SAFETY: a thread timer (no window, no callback): WM_TIMER is posted to this thread.
             self.timer = unsafe { SetTimer(None, 0, HOUSEKEEPING_PERIOD_MS, None) };
@@ -654,7 +683,97 @@ impl InstalledHooks {
         shared.complete_sync(target, self.mouse.is_some(), self.keyboard.is_some(), error);
     }
 
+    /// Starts or stops keeping the keyboard hook on top of the hook chain.
+    fn keep_keyboard_on_top(&mut self, wanted: bool) {
+        let state = &mut self.on_top;
+        if wanted == state.active {
+            return;
+        }
+        state.active = wanted;
+        if wanted {
+            // SAFETY: an out-of-context WinEvent hook: `foreground_proc` runs on this thread while it
+            // waits in GetMessageW; it is removed before the thread exits.
+            let hook = unsafe {
+                SetWinEventHook(
+                    EVENT_SYSTEM_FOREGROUND,
+                    EVENT_SYSTEM_FOREGROUND,
+                    None,
+                    Some(foreground_proc),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT,
+                )
+            };
+            if hook.is_invalid() {
+                log::warn!("cannot watch foreground changes; the keyboard hook is refreshed by its timer only");
+            } else {
+                state.foreground = Some(hook);
+            }
+            // SAFETY: a thread timer (no window, no callback): WM_TIMER is posted to this thread.
+            state.periodic = unsafe { SetTimer(None, 0, KEYBOARD_REFRESH_PERIOD_MS, None) };
+        } else {
+            if let Some(hook) = state.foreground.take() {
+                // SAFETY: the WinEvent hook was installed by this thread and is removed exactly once.
+                let _ = unsafe { UnhookWinEvent(hook) };
+            }
+            for timer in [std::mem::take(&mut state.soon), std::mem::take(&mut state.periodic)] {
+                if timer != 0 {
+                    // SAFETY: the timer was created by SetTimer on this thread.
+                    let _ = unsafe { KillTimer(None, timer) };
+                }
+            }
+        }
+    }
+
+    /// The foreground window changed: put the keyboard hook back on top a little later.
+    fn on_foreground(&mut self) {
+        if !self.on_top.active {
+            return;
+        }
+        if self.on_top.soon != 0 {
+            // SAFETY: the timer was created by SetTimer on this thread.
+            let _ = unsafe { KillTimer(None, self.on_top.soon) };
+        }
+        // SAFETY: a thread timer (no window, no callback): WM_TIMER is posted to this thread.
+        self.on_top.soon = unsafe { SetTimer(None, 0, KEYBOARD_REFRESH_DELAY_MS, None) };
+    }
+
+    /// Handles WM_TIMER for timer `id`.
+    fn on_timer(&mut self, shared: &HookShared, id: usize) {
+        if id != 0 && id == self.on_top.soon {
+            // SAFETY: the timer was created by SetTimer on this thread.
+            let _ = unsafe { KillTimer(None, id) };
+            self.on_top.soon = 0;
+            self.refresh_keyboard();
+        } else if id != 0 && id == self.on_top.periodic {
+            self.refresh_keyboard();
+        } else {
+            self.sync(shared);
+        }
+    }
+
+    /// Re-installs the keyboard hook so it is the newest one again. The new hook goes in before the
+    /// old one is removed, so no key press can slip through in between (one may be seen twice, which
+    /// only records the same activity twice).
+    fn refresh_keyboard(&mut self) {
+        let Some(old) = self.keyboard else {
+            return;
+        };
+        match install_hook(WH_KEYBOARD_LL, Some(keyboard_proc)) {
+            Ok(new) => {
+                self.keyboard = Some(new);
+                // SAFETY: the old hook was installed by this thread and is removed exactly once.
+                if let Err(err) = unsafe { UnhookWindowsHookEx(old) } {
+                    log::warn!("UnhookWindowsHookEx failed: {err}");
+                }
+                log::trace!("keyboard hook re-installed on top");
+            }
+            Err(err) => log::warn!("cannot re-install the keyboard hook: {err}"),
+        }
+    }
+
     fn remove_all(&mut self) {
+        self.keep_keyboard_on_top(false);
         let _ = toggle_hook(&mut self.mouse, false, WH_MOUSE_LL, None);
         let _ = toggle_hook(&mut self.keyboard, false, WH_KEYBOARD_LL, None);
         if self.timer != 0 {
@@ -665,14 +784,19 @@ impl InstalledHooks {
     }
 }
 
+/// Installs a global low-level hook with a procedure in this module.
+fn install_hook(kind: WINDOWS_HOOK_ID, proc_: HOOKPROC) -> windows::core::Result<HHOOK> {
+    // SAFETY: GetModuleHandleW(NULL) returns the module of the running executable.
+    let module = unsafe { GetModuleHandleW(PCWSTR::null()) }?;
+    // SAFETY: global low-level hook with a procedure in this module; it is removed before the
+    // thread that installed it exits.
+    unsafe { SetWindowsHookExW(kind, proc_, Some(module.into()), 0) }
+}
+
 fn toggle_hook(slot: &mut Option<HHOOK>, wanted: bool, kind: WINDOWS_HOOK_ID, proc_: HOOKPROC) -> windows::core::Result<()> {
     match (wanted, *slot) {
         (true, None) => {
-            // SAFETY: GetModuleHandleW(NULL) returns the module of the running executable.
-            let module = unsafe { GetModuleHandleW(PCWSTR::null()) }?;
-            // SAFETY: global low-level hook with a procedure in this module; it is removed before
-            // the thread that installed it exits.
-            let hook = unsafe { SetWindowsHookExW(kind, proc_, Some(module.into()), 0) }?;
+            let hook = install_hook(kind, proc_)?;
             *slot = Some(hook);
             log::debug!("installed low-level hook {}", kind.0);
         }
@@ -713,7 +837,9 @@ fn hook_thread(shared: Arc<HookShared>, ready: Sender<()>) {
         }
         if msg.hwnd.is_invalid() {
             match msg.message {
-                WM_AFKIT_SYNC | WM_TIMER => hooks.sync(&shared),
+                WM_AFKIT_SYNC => hooks.sync(&shared),
+                WM_TIMER => hooks.on_timer(&shared, msg.wParam.0),
+                WM_AFKIT_FOREGROUND => hooks.on_foreground(),
                 WM_AFKIT_QUIT => break,
                 _ => {}
             }
@@ -734,6 +860,12 @@ fn hook_thread(shared: Arc<HookShared>, ready: Sender<()>) {
     let requested = shared.sync.lock().requested;
     shared.complete_sync(requested, false, false, Some("the hook thread stopped".into()));
     log::debug!("hook thread stopped");
+}
+
+/// WinEvent callback for foreground changes (runs on the hook thread): only posts a note to the loop.
+unsafe extern "system" fn foreground_proc(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
+    // SAFETY: plain value arguments; the message goes to this very thread's queue.
+    let _ = unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_AFKIT_FOREGROUND, WPARAM(0), LPARAM(0)) };
 }
 
 /// Runs `handle_event` for the service owning this thread; never panics, never blocks.

@@ -379,6 +379,10 @@ impl HookService {
         -> WatchGuard;
     /// Virtual-key codes that never count as typing; the app passes the main keys of its hotkeys.
     pub fn set_ignored_keys(&self, vks: &[u32]);
+    // While the keyboard hook is installed, the hook thread re-installs it on top of the hook chain 300 ms after
+    // every foreground change (EVENT_SYSTEM_FOREGROUND WinEvent hook) and every 5 s: mstsc.exe installs its own
+    // WH_KEYBOARD_LL hook on activation and swallows the keys, and low-level hooks run newest first. The new hook
+    // goes in before the old one is removed.
     /// Blocks until the next physical left click (swallowed, down and up) → Some(point),
     /// or right click / Esc / cancel_capture → None. `on_move` streams cursor positions on the calling thread
     /// (once at once, then ≤ every 16 ms). CaptureBusy while another capture runs.
