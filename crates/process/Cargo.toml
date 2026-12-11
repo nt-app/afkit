@@ -4,6 +4,7 @@ description = "AFKit process listing, icons and termination"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish = false
 
 [dependencies]

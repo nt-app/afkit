@@ -7,6 +7,7 @@ version = "0.2.1"
 edition = "2024"
 rust-version = "1.85"
 authors = ["ntappw"]
+license = "GPL-3.0-only"
 repository = "https://github.com/ntappw/afkit"
 
 [workspace.dependencies]

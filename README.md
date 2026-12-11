@@ -120,4 +120,9 @@ npm test
 
 ## Лицензия
 
-Лицензия пока не выбрана.
+Copyright © 2026 ntappw
+
+AFKit распространяется по лицензии [GNU General Public License версии 3](LICENSE) (`GPL-3.0-only`).
+При распространении модифицированной версии её нужно лицензировать на тех же условиях. При распространении исполняемых файлов нужно предоставить получателям доступ к соответствующему исходному коду в порядке, предусмотренном GPLv3.
+
+Шрифты [Onest](https://fontsource.org/fonts/onest) и [Martian Mono](https://fontsource.org/fonts/martian-mono) распространяются по лицензии SIL Open Font License 1.1 (`OFL-1.1`).
