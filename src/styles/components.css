@@ -231,9 +231,8 @@ kbd { display: inline-grid; place-items: center; min-width: 24px; height: 20px; 
 .actp-title .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actp-warn { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; }
 .actp .seg--full { margin-top: 8px; }
-.actp-row { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: 12px; }
-.actp-row .push { margin-left: auto; display: flex; align-items: center; gap: 12px; }
-.actp-k { min-width: 48px; }
+/* options use the shared form rows (.row--r): label on the left, control on the right */
+.actp-when { display: flex; align-items: center; gap: 8px; }
 .actp .mainkey { width: 100%; margin-top: 16px; }
 .is-aiming, .is-aiming * { cursor: crosshair !important; }
 

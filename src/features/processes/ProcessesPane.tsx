@@ -403,54 +403,52 @@ function KillPanel({ panelRef, target, onClose, onDone }: KillPanelProps) {
           { value: 'force', label: t('proc.force') },
         ]}
       />
-      <div className="actp-row">
-        <span className={`ctl${pr.mode === 'graceful' ? '' : ' is-off'}`}>
-          <span className="actp-k">{t('proc.wait')}</span>
-          <NumberField
-            className="field--num"
-            suffix={t('units.s')}
-            label={t('proc.wait')}
-            value={pr.waitS}
-            min={LIMITS.waitS[0]}
-            max={LIMITS.waitS[1]}
-            step={1}
-            disabled={pr.mode !== 'graceful'}
-            onChange={(v) => updateSettings((d) => void (d.processes.waitS = v))}
-          />
-        </span>
-        <span className="push">
-          {t('proc.tree')}
-          <Toggle checked={pr.tree} onChange={(v) => updateSettings((d) => void (d.processes.tree = v))} label={t('proc.tree')} />
-        </span>
-      </div>
-      <div className="actp-row">
-        <span className="push">
-          {t('proc.stopClicker')}
-          <Toggle
-            checked={pr.stopClicker}
-            onChange={(v) => updateSettings((d) => void (d.processes.stopClicker = v))}
-            label={t('proc.stopClicker')}
-          />
-        </span>
-      </div>
-      <div className="actp-row">
-        <span className="actp-k">{t('proc.when')}</span>
-        <Segmented
-          value={pr.when}
-          onChange={(v) => updateSettings((d) => void (d.processes.when = v))}
-          label={t('proc.when')}
-          options={[
-            { value: 'now', label: t('proc.now') },
-            { value: 'after', label: t('proc.after') },
-            { value: 'at', label: t('proc.at') },
-          ]}
+      <div className={`row row--r row--gap${pr.mode === 'graceful' ? '' : ' is-off'}`}>
+        <span className="row-k">{t('proc.wait')}</span>
+        <NumberField
+          className="field--num"
+          suffix={t('units.s')}
+          label={t('proc.wait')}
+          value={pr.waitS}
+          min={LIMITS.waitS[0]}
+          max={LIMITS.waitS[1]}
+          step={1}
+          disabled={pr.mode !== 'graceful'}
+          onChange={(v) => updateSettings((d) => void (d.processes.waitS = v))}
         />
-        {pr.when === 'after' ? (
-          <TimeField format="hms" seconds={Math.round(pr.afterMs / 1000)} min={1} onSeconds={(s) => updateSettings((d) => void (d.processes.afterMs = Math.max(1, s) * 1000))} label={t('proc.after')} />
-        ) : null}
-        {pr.when === 'at' ? (
-          <TimeField format="hm" hour={pr.at.hour} minute={pr.at.minute} onTime={(hour, minute) => updateSettings((d) => void (d.processes.at = { hour, minute }))} label={t('proc.at')} />
-        ) : null}
+      </div>
+      <div className="row row--r">
+        <span className="row-k">{t('proc.tree')}</span>
+        <Toggle checked={pr.tree} onChange={(v) => updateSettings((d) => void (d.processes.tree = v))} label={t('proc.tree')} />
+      </div>
+      <div className="row row--r">
+        <span className="row-k">{t('proc.stopClicker')}</span>
+        <Toggle
+          checked={pr.stopClicker}
+          onChange={(v) => updateSettings((d) => void (d.processes.stopClicker = v))}
+          label={t('proc.stopClicker')}
+        />
+      </div>
+      <div className="row row--r row--gap">
+        <span className="row-k">{t('proc.when')}</span>
+        <div className="actp-when">
+          <Segmented
+            value={pr.when}
+            onChange={(v) => updateSettings((d) => void (d.processes.when = v))}
+            label={t('proc.when')}
+            options={[
+              { value: 'now', label: t('proc.now') },
+              { value: 'after', label: t('proc.after') },
+              { value: 'at', label: t('proc.at') },
+            ]}
+          />
+          {pr.when === 'after' ? (
+            <TimeField format="hms" seconds={Math.round(pr.afterMs / 1000)} min={1} onSeconds={(s) => updateSettings((d) => void (d.processes.afterMs = Math.max(1, s) * 1000))} label={t('proc.after')} />
+          ) : null}
+          {pr.when === 'at' ? (
+            <TimeField format="hm" hour={pr.at.hour} minute={pr.at.minute} onTime={(hour, minute) => updateSettings((d) => void (d.processes.at = { hour, minute }))} label={t('proc.at')} />
+          ) : null}
+        </div>
       </div>
       {later ? (
         <MainKey tone="ink" label={t('proc.arm')} onClick={arm} />

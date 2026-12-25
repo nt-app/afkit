@@ -185,7 +185,7 @@
     "method": "Method",
     "graceful": "Graceful, then force",
     "force": "Force now",
-    "wait": "Wait",
+    "wait": "Wait for it to close",
     "tree": "With child processes",
     "stopClicker": "Stop the clicker",
     "stopsClicker": "Also stops the clicker",
