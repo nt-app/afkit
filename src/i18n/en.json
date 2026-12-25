@@ -187,6 +187,8 @@
     "force": "Force now",
     "wait": "Wait",
     "tree": "With child processes",
+    "stopClicker": "Stop the clicker",
+    "stopsClicker": "Also stops the clicker",
     "when": "When",
     "now": "Now",
     "after": "In",
@@ -204,7 +206,8 @@
       "notFound": "{{name}}: the process has already exited.",
       "stillRunning": "{{name}} did not exit.",
       "protected": "{{name}} is protected; AFKit does not end it.",
-      "other": "{{name}}: {{msg}}"
+      "other": "{{name}}: {{msg}}",
+      "clickerStopped": "The clicker was stopped."
     },
     "foreground": "Active window"
   },
@@ -315,6 +318,7 @@
     "invalidInput": "The process has already exited",
     "invalidConfig": "Check the clicker settings",
     "pointOffScreen": "The point is outside every screen",
+    "processEnding": "A process is being ended. Start the clicker once that is done",
     "relaunchCancelled": "Restart as administrator was cancelled"
   }
 }

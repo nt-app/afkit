@@ -319,7 +319,11 @@ fn kill_foreground_in_background(app: &AppHandle) {
             events::emit(
                 &app,
                 events::PROCESS_KILLED,
-                ProcessKilled { task: None, report },
+                ProcessKilled {
+                    task: None,
+                    report,
+                    clicker_stopped: false,
+                },
             );
         });
     if let Err(error) = spawned {

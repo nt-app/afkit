@@ -357,9 +357,9 @@ function KillPanel({ panelRef, target, onClose, onDone }: KillPanelProps) {
 
   const killNow = (): void => {
     setDone(true);
-    processKill(killTargetOf(r), mode, pr.tree)
-      .then((report) => {
-        announceKill(t, report, label);
+    processKill(killTargetOf(r), mode, pr.tree, pr.stopClicker)
+      .then(({ report, clickerStopped }) => {
+        announceKill(t, report, label, clickerStopped);
         setTimeout(onDone, 360);
       })
       .catch((error: unknown) => {
@@ -369,7 +369,7 @@ function KillPanel({ panelRef, target, onClose, onDone }: KillPanelProps) {
   };
   const arm = (): void => {
     const trigger: Trigger = pr.when === 'after' ? { kind: 'after', ms: pr.afterMs } : { kind: 'at', hour: pr.at.hour, minute: pr.at.minute };
-    processArm(trigger, killTargetOf(r), mode, pr.tree, label)
+    processArm(trigger, killTargetOf(r), mode, pr.tree, label, pr.stopClicker)
       .then(() => onClose())
       .catch((error: unknown) => notify(errorText(t, error), { tone: 'warn' }));
   };
@@ -421,6 +421,16 @@ function KillPanel({ panelRef, target, onClose, onDone }: KillPanelProps) {
         <span className="push">
           {t('proc.tree')}
           <Toggle checked={pr.tree} onChange={(v) => updateSettings((d) => void (d.processes.tree = v))} label={t('proc.tree')} />
+        </span>
+      </div>
+      <div className="actp-row">
+        <span className="push">
+          {t('proc.stopClicker')}
+          <Toggle
+            checked={pr.stopClicker}
+            onChange={(v) => updateSettings((d) => void (d.processes.stopClicker = v))}
+            label={t('proc.stopClicker')}
+          />
         </span>
       </div>
       <div className="actp-row">
@@ -488,6 +498,11 @@ function ScheduledRow({ task, now }: { task: KillTask; now: number }) {
       <span className="srow-name">{task.action.label}</span>
       <span className="srow-sep">{t('proc.via')}</span>
       <span className="mono srow-t">{formatCountdown(remaining)}</span>
+      {task.action.stopClicker ? (
+        <span className="srow-ck" title={t('proc.stopsClicker')} aria-label={t('proc.stopsClicker')} role="img">
+          <Icon name="cursor" />
+        </span>
+      ) : null}
       <button
         className="tb"
         type="button"

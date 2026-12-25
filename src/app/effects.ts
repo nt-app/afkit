@@ -71,7 +71,9 @@ export function useMainEffects(): void {
       }),
       onTaskMissed((task) => notify(t('notice.missed', { action: taskName(t, task) }), { tone: 'warn' })),
       onTaskFailed(({ task, message }) => notify(t('notice.failed', { action: taskName(t, task), msg: message }), { tone: 'warn' })),
-      onProcessKilled(({ task, report }) => announceKill(t, report, task && isKillTask(task) ? task.action.label : t('proc.foreground'))),
+      onProcessKilled(({ task, report, clickerStopped }) =>
+        announceKill(t, report, task && isKillTask(task) ? task.action.label : t('proc.foreground'), clickerStopped),
+      ),
       onQuitRequested(() => useUi.setState({ quitPrompt: true, settingsOpen: false })),
     ];
     return () => offs.forEach((off) => off());

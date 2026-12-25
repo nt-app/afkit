@@ -4,7 +4,17 @@ import type { TFunction } from 'i18next';
 
 import { toIpcError } from '../lib/ipc/errors';
 
-const KNOWN = ['notSupported', 'invalidDuration', 'invalidTime', 'cancelled', 'captureBusy', 'invalidInput', 'invalidConfig', 'pointOffScreen'] as const;
+const KNOWN = [
+  'notSupported',
+  'invalidDuration',
+  'invalidTime',
+  'cancelled',
+  'captureBusy',
+  'invalidInput',
+  'invalidConfig',
+  'pointOffScreen',
+  'processEnding',
+] as const;
 
 export function errorText(t: TFunction, error: unknown): string {
   const e = toIpcError(error);

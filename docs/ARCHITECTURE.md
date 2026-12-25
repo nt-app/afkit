@@ -338,7 +338,7 @@ pub enum StopReason { Finished, Stopped, Error { message: String } }
 pub struct ClickerStatus {
     pub state: ClickerState,           // nested: {"state":{"state":"countdown","remainingMs":2000}, …}
     pub clicks: u64,                   // sent clicks; a double click counts once
-    pub elapsed_ms: u64,               // running time only (no countdown, no pauses)
+    pub elapsed_ms: u64,               // since the run started (end of the countdown), pauses included
     pub cps: f64,                      // measured over the last ~2 s
     pub remaining_ms: Option<u64>,
     pub remaining_clicks: Option<u64>,
@@ -432,8 +432,9 @@ Engine rules:
   counted.
 - Pause on user input (both target modes): physical movement → `Paused { UserMoving }`, typing →
   `Paused { UserTyping }` (the latest input names the pause); resume after `resume_after_ms` without either, on a
-  fresh schedule. Stop conditions count clicks actually sent and running
-  time only.
+  fresh schedule. `AfterClicks` counts clicks actually sent; `AfterMs` counts from the start (the end of the
+  countdown) and keeps running through user pauses and skipped clicks, so it can end the run during a pause; reaching
+  it inside a click cuts the hold short (button released) and suppresses the second press of a double click.
 - Status callback on its own thread: on every state change (≤ 40 Hz) and at 10 Hz while active.
 - Hook callbacks only record and signal (Windows silently removes slow low-level hooks).
 
@@ -451,7 +452,7 @@ Scheduler payload:
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ScheduledAction {
     Power { action: PowerAction, force: bool },
-    Kill { target: KillTarget, mode: KillMode, tree: bool, label: String },
+    Kill { target: KillTarget, mode: KillMode, tree: bool, label: String, #[serde(default)] stop_clicker: bool },
 }
 pub type Task = TaskInfo<ScheduledAction>; // the `TaskInfo` of the tables below
 ```
@@ -475,14 +476,14 @@ work on a blocking worker thread; the others are quick and run on the main threa
 | `power_capabilities` | — | `PowerCapabilities` |
 | `power_arm` | `trigger: Trigger, action: PowerAction, force: bool` (replaces an existing power task) | `TaskInfo` |
 | `power_abort_handoff` *async* | — | `()` (cancels a shutdown/restart pending in Windows, e.g. a hand-off; `Ok` when none) |
-| `process_arm` | `trigger: Trigger, target: KillTarget, mode: KillMode, tree: bool, label: String` | `TaskInfo` (a `pid` target is pinned to its start time) |
+| `process_arm` | `trigger: Trigger, target: KillTarget, mode: KillMode, tree: bool, label: String, stop_clicker: bool` | `TaskInfo` (a `pid` target is pinned to its start time) |
 | `task_pause` / `task_resume` / `task_cancel` | `id: TaskId` | `TaskInfo` |
 | `task_extend` | `id: TaskId, ms: u64` (1 s ..= 7 days) | `TaskInfo` |
 | `tasks_list` | — | `Vec<TaskInfo>` (armed by deadline, then paused) |
 | `keep_awake_set` | `mode: "off" \| "whileArmed" \| "always"` | `()` |
 | `process_snapshot` *async* | — | `ProcessSnapshot` |
 | `process_icon` *async* | `path: String` | `Option<String>` PNG data URL, 32 px (cached by lower-case path, also when `None`) |
-| `process_kill` *async* | `target: KillTarget, mode: KillMode, tree: bool` | `KillReport` |
+| `process_kill` *async* | `target: KillTarget, mode: KillMode, tree: bool, stop_clicker: bool` | `{ report: KillReport, clickerStopped }` (a running clicker is stopped first when asked) |
 | `hotkeys_apply` | `config: HotkeyConfig` | `Vec<HotkeyResult>` (one per action, in field order) |
 | `app_set_language` | `lang: "ru" \| "en"` (tray menu, tooltip, notifications) | `()` |
 | `app_set_close_to_tray` | `enabled: bool` (default `true`) | `()` |
@@ -534,7 +535,7 @@ Every command fails with `AppError`, serialised as `{ kind, message }`. Errors f
 | `tasks:fired` | `TaskInfo` (emitted before the action is performed) |
 | `tasks:missed` | `TaskInfo` |
 | `tasks:failed` | `{ task: TaskInfo, message }` (a fired power action failed; the task is `failed`) |
-| `process:killed` | `{ task: Option<TaskInfo>, report: KillReport }` (scheduled kills and the hotkey) |
+| `process:killed` | `{ task: Option<TaskInfo>, report: KillReport, clickerStopped }` (scheduled kills and the hotkey) |
 | `hotkey:capture-point` | `Point` (current cursor position) |
 | `hotkey:mini-toggle` | — (`null`) |
 | `loupe:frame` | `{ x, y, width, height, rgba }` (`rgba` base64; 17 × 17 px around the cursor), ≤ 30 Hz, to the `loupe` window only |
@@ -548,7 +549,11 @@ Every command fails with `AppError`, serialised as `{ kind, message }`. Errors f
   the main thread runs on the `afkit-ui` thread, in posting order; no app lock is held while waiting for the main
   thread.
 - Fire → `Power`: `tasks:fired`, then `afkit_power::execute` on its own thread; an error → scheduler `fail` +
-  `tasks:failed`. `Kill`: `tasks:fired`, then `afkit_process::kill` on its own thread, then `process:killed`.
+  `tasks:failed`. `Kill`: `tasks:fired`, then on its own thread: stop the clicker when `stop_clicker` (before the
+  kill, so no click lands on the closing program), `afkit_process::kill`, then `process:killed`. From the stop until
+  the kill returns (a graceful close waits up to its timeout) clicker starts from the UI, hotkey or tray are refused
+  with `processEnding`; overlapping kills are counted. If the engine does not confirm the stop, the kill still runs
+  and `clickerStopped` is `false`.
   Missed → `tasks:missed` only.
 - Power warnings: notifications (`tauri-plugin-notification`, RU/EN, e.g. "Выключение через 5 минут. Отменить или
   отложить можно в AFKit.") for the 5 and 1 minute thresholds, the minutes rounded up from the remaining time. The

@@ -359,7 +359,7 @@ fn stops_after_n_clicks_on_an_exact_schedule() {
     assert_eq!(status.remaining_clicks, Some(0));
     assert_eq!(status.remaining_ms, None);
     assert_eq!(status.last_stop, Some(StopReason::Finished));
-    assert_eq!(status.elapsed_ms, 410, "running time ends with the last release");
+    assert_eq!(status.elapsed_ms, 410, "the time ends with the last release");
     assert_eq!(status.cps, 0.0);
     assert_eq!(h.last_status(), status, "the final status is reported");
     assert_eq!(h.state_sequence(), vec![ClickerState::Running, ClickerState::Idle]);
@@ -658,7 +658,7 @@ fn clicks_over_own_windows_are_skipped_and_not_counted() {
     });
     assert_eq!(h.backend.downs(), vec![ms(400), ms(500), ms(600)]);
     assert_eq!(status.clicks, 3);
-    assert_eq!(status.elapsed_ms, 200, "time over an own window is not running time");
+    assert_eq!(status.elapsed_ms, 600, "the clock keeps going while clicks are skipped");
     assert_eq!(
         h.state_sequence(),
         vec![ClickerState::Running, PAUSED_OWN, ClickerState::Running, ClickerState::Idle]
@@ -703,7 +703,7 @@ fn clicks_into_elevated_windows_are_skipped_and_not_counted() {
     });
     assert_eq!(h.backend.downs(), vec![ms(400), ms(500), ms(600)]);
     assert_eq!(status.clicks, 3);
-    assert_eq!(status.elapsed_ms, 200, "time over an elevated window is not running time");
+    assert_eq!(status.elapsed_ms, 600, "the clock keeps going while clicks are skipped");
     assert_eq!(
         h.state_sequence(),
         vec![ClickerState::Running, PAUSED_ELEVATED, ClickerState::Running, ClickerState::Idle]
@@ -745,7 +745,8 @@ fn flapping_states_are_rate_limited() {
     h.run_to_end(ClickerConfig { hold_ms: 0, interval_ms: 1, stop: StopCondition::AfterMs { ms: 2_000 }, ..config() });
     let statuses = h.statuses();
     let total = statuses.last().unwrap().0;
-    assert!(attempts.load(Ordering::SeqCst) > 3_000);
+    assert_eq!(total, ms(2_000), "the limit counts every millisecond, skipped or not");
+    assert!(attempts.load(Ordering::SeqCst) > 1_500, "about one attempt per millisecond");
     assert!(statuses.len() as u128 <= total.as_millis() / 25 + 3, "{} statuses in {total:?}", statuses.len());
     for pair in statuses[..statuses.len() - 1].windows(2) {
         assert!(pair[1].0 - pair[0].0 >= MIN_EMIT_GAP, "statuses at {:?} and {:?}", pair[0].0, pair[1].0);
@@ -791,7 +792,7 @@ fn countdown_precedes_the_first_click() {
         ..config()
     });
     assert_eq!(h.backend.downs(), vec![ms(3_000), ms(3_100)]);
-    assert_eq!(status.elapsed_ms, 110, "the countdown is not running time");
+    assert_eq!(status.elapsed_ms, 110, "the clock starts when the countdown ends");
     let countdown: Vec<(Duration, u64)> = h
         .statuses()
         .into_iter()
@@ -842,7 +843,7 @@ fn user_movement_pauses_releases_the_button_and_resumes_after_rest() {
     );
     assert_eq!(h.backend.cursor(), Point::new(10, 20), "the cursor was given back");
     assert_eq!(status.clicks, 6, "the interrupted click was sent and counts");
-    assert_eq!(status.elapsed_ms, 410, "the pause is not running time");
+    assert_eq!(status.elapsed_ms, 910, "the clock keeps going through the pause");
     assert_eq!(
         h.state_sequence(),
         vec![ClickerState::Running, PAUSED_USER, ClickerState::Running, ClickerState::Idle]
@@ -914,17 +915,58 @@ fn start_fails_when_user_movement_cannot_be_watched() {
 }
 
 #[test]
-fn the_time_limit_counts_running_time_only() {
+fn the_time_limit_counts_from_the_start_and_runs_through_a_user_pause() {
     let h = Harness::manual();
     h.start(ClickerConfig { hold_ms: 0, stop: StopCondition::AfterMs { ms: 500 }, ..point_with_pause() });
     h.step_to(ms(250));
-    h.feed_move(false); // paused from 250 to 750
+    h.feed_move(false); // paused from 250 until 750, but the limit ends the run at 500
     h.step_to(ms(2_000));
-    assert_eq!(h.backend.downs(), vec![ms(0), ms(100), ms(200), ms(750), ms(850), ms(950)]);
+    assert_eq!(h.backend.downs(), vec![ms(0), ms(100), ms(200)]);
     let status = h.clicker().status();
     assert_eq!((status.state, status.elapsed_ms), (ClickerState::Idle, 500));
     assert_eq!(status.last_stop, Some(StopReason::Finished));
-    assert_eq!(h.statuses().last().unwrap().0, ms(1_000), "finished after 500 ms of running time");
+    assert_eq!(h.statuses().last().unwrap().0, ms(500), "finished 500 ms after the start, during the pause");
+    assert_eq!(h.hooks.watcher_count(), 0);
+}
+
+#[test]
+fn the_time_limit_cuts_a_hold_short_and_releases_the_button() {
+    let h = Harness::auto();
+    let status = h.run_to_end(ClickerConfig { hold_ms: 500, interval_ms: 900, stop: StopCondition::AfterMs { ms: 1_000 }, ..config() });
+    assert_eq!(h.backend.presses(), vec![(ms(0), ms(500)), (ms(900), ms(1_000))], "released at the limit");
+    assert_eq!((status.clicks, status.elapsed_ms), (2, 1_000));
+    assert_eq!(status.last_stop, Some(StopReason::Finished));
+}
+
+#[test]
+fn the_time_limit_stops_a_double_click_between_its_presses() {
+    let h = Harness::auto();
+    // Default double-click timing: 10 ms holds, a 40 ms gap; the limit falls inside the gap.
+    let status = h.run_to_end(ClickerConfig {
+        kind: ClickKind::Double,
+        hold_ms: 10,
+        stop: StopCondition::AfterMs { ms: 30 },
+        ..config()
+    });
+    assert_eq!(h.backend.presses(), vec![(ms(0), ms(10))], "no second press after the limit");
+    assert_eq!((status.elapsed_ms, status.last_stop), (30, Some(StopReason::Finished)));
+}
+
+#[test]
+fn the_time_limit_counts_from_the_end_of_the_countdown_and_through_skipped_clicks() {
+    let h = Harness::auto();
+    // Started with the mouse: AFKit's own window covers the point for the first 350 ms of clicking.
+    h.backend.set_covered(|_, at| at < ms(1_350));
+    let status = h.run_to_end(ClickerConfig {
+        hold_ms: 0,
+        start_delay_ms: 1_000,
+        stop: StopCondition::AfterMs { ms: 600 },
+        ..config()
+    });
+    assert_eq!(h.backend.downs(), vec![ms(1_400), ms(1_500)], "only the clicks after the cover ended");
+    assert_eq!((status.elapsed_ms, status.remaining_ms), (600, Some(0)));
+    assert_eq!(status.last_stop, Some(StopReason::Finished));
+    assert_eq!(h.statuses().last().unwrap().0, ms(1_600), "600 ms after the countdown ended");
 }
 
 #[test]

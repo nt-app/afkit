@@ -94,6 +94,8 @@ export interface Settings {
     mode: 'graceful' | 'force';
     waitS: number;
     tree: boolean;
+    /** Stop the clicker together with the process (before it is ended). */
+    stopClicker: boolean;
     when: 'now' | 'after' | 'at';
     afterMs: number;
     at: { hour: number; minute: number };
@@ -159,6 +161,7 @@ export function defaultSettings(): Settings {
       mode: 'graceful',
       waitS: 5,
       tree: false,
+      stopClicker: true,
       when: 'now',
       afterMs: 600_000,
       at: { hour: 23, minute: 0 },
@@ -345,6 +348,7 @@ export function migrateSettings(input: unknown): Settings {
       mode: oneOf(pr.mode, ['graceful', 'force'] as const, d.processes.mode),
       waitS: int(pr.waitS, LIMITS.waitS, d.processes.waitS),
       tree: bool(pr.tree, d.processes.tree),
+      stopClicker: bool(pr.stopClicker, d.processes.stopClicker),
       when: oneOf(pr.when, ['now', 'after', 'at'] as const, d.processes.when),
       afterMs: int(pr.afterMs, LIMITS.timerMs, d.processes.afterMs),
       at: hm(pr.at, d.processes.at),

@@ -57,6 +57,8 @@ pub struct ProcessKilled {
     pub task: Option<Task>,
     /// What was ended and what was not.
     pub report: KillReport,
+    /// The task asked to stop the clicker too and a running clicker was stopped (before the kill).
+    pub clicker_stopped: bool,
 }
 
 /// Payload of [`LOUPE_FRAME`]: the pixels around the cursor.
@@ -132,6 +134,7 @@ mod tests {
     fn killed_payload_shape() {
         let value = serde_json::to_value(ProcessKilled {
             task: None,
+            clicker_stopped: false,
             report: KillReport {
                 ended: vec![10, 11],
                 failed: vec![KillFailure {
@@ -149,7 +152,8 @@ mod tests {
                 "report": {
                     "ended": [10, 11],
                     "failed": [{ "pid": 12, "name": "a.exe", "reason": { "kind": "accessDenied" } }]
-                }
+                },
+                "clickerStopped": false
             })
         );
     }

@@ -25,7 +25,7 @@ import * as procs from './processes';
 import * as tasks from './tasks';
 
 const capabilities: PowerCapabilities = { sleep: true, hibernate: false };
-const info: AppInfo = { version: '0.2.1', pid: 4242, elevated: false };
+const info: AppInfo = { version: '0.2.2', pid: 4242, elevated: false };
 let keepAwake: KeepAwakeMode = 'off';
 let hotkeys: HotkeyConfig = { clickerToggle: null, capturePoint: null, miniToggle: null, killForeground: null };
 
@@ -89,6 +89,7 @@ export async function mockInvoke(command: string, args: Args): Promise<unknown> 
         mode: args.mode as KillMode,
         tree: Boolean(args.tree),
         label: String(args.label ?? ''),
+        stopClicker: Boolean(args.stopClicker),
       });
     }
     case 'task_pause':
@@ -109,8 +110,12 @@ export async function mockInvoke(command: string, args: Args): Promise<unknown> 
       return procs.snapshot();
     case 'process_icon':
       return null;
-    case 'process_kill':
-      return procs.kill(args.target as KillTarget, args.mode as KillMode, Boolean(args.tree));
+    case 'process_kill': {
+      const clickerStopped = Boolean(args.stopClicker) && clicker.isActive();
+      if (clickerStopped) clicker.stop();
+      const report = await procs.kill(args.target as KillTarget, args.mode as KillMode, Boolean(args.tree));
+      return { report, clickerStopped };
+    }
     case 'hotkeys_apply':
       return applyHotkeys(args.config as HotkeyConfig);
     case 'app_set_language':
@@ -220,7 +225,11 @@ if (typeof window !== 'undefined') {
       } else if (action === 'miniToggle') {
         emit('hotkey:mini-toggle', null);
       } else {
-        emit('process:killed', { task: null, report: { ended: [], failed: [{ pid: 0, name: 'msedge.exe', reason: { kind: 'protected' } }] } });
+        emit('process:killed', {
+          task: null,
+          report: { ended: [], failed: [{ pid: 0, name: 'msedge.exe', reason: { kind: 'protected' } }] },
+          clickerStopped: false,
+        });
       }
     },
     true,

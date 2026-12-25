@@ -98,6 +98,8 @@ pub struct AppState {
     pub settings: Mutex<Settings>,
     /// Serialises clicker start / stop / toggle (commands, hotkey, tray), which block briefly.
     pub clicker_control: Mutex<()>,
+    /// Process kills that stop the clicker and are still running; the clicker does not start meanwhile.
+    pub clicker_holds: tasks::ClickerHolds,
     /// Serialises `power_arm`, so two calls cannot both see "no power task" and arm two.
     pub power_arm: Mutex<()>,
     /// One point or window capture at a time.
@@ -159,6 +161,7 @@ impl AppState {
                 clicker_config: None,
             }),
             clicker_control: Mutex::new(()),
+            clicker_holds: tasks::ClickerHolds::default(),
             power_arm: Mutex::new(()),
             capture: Mutex::new(()),
             tasks: Mutex::new(Vec::new()),

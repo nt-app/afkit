@@ -63,6 +63,12 @@ describe('settings migration', () => {
     expect(toClickerConfig(on.clicker).pauseOnUserKeys).toBe(true);
   });
 
+  it('stops the clicker with a killed process unless the user turned it off', () => {
+    expect(migrateSettings({ schemaVersion: 1, processes: { tree: true } }).processes.stopClicker).toBe(true);
+    expect(migrateSettings({ schemaVersion: 1, processes: { stopClicker: false } }).processes.stopClicker).toBe(false);
+    expect(migrateSettings({ schemaVersion: 1, processes: { stopClicker: 'yes' } }).processes.stopClicker).toBe(true);
+  });
+
   it('keeps disabled hotkeys and drops broken ones', () => {
     const out = migrateSettings({ hotkeys: { clickerToggle: null, capturePoint: '  ', miniToggle: 42, killForeground: 'Ctrl+Alt+K' } });
     expect(out.hotkeys).toEqual({ clickerToggle: null, capturePoint: null, miniToggle: 'F8', killForeground: 'Ctrl+Alt+K' });

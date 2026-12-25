@@ -5,12 +5,15 @@
 //! elsewhere: power actions and kills on their own threads (a sleep blocks until resume, a graceful kill
 //! waits up to its timeout), window work on the `afkit-ui` thread.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use afkit_clicker::ClickerConfig;
 use afkit_power::{PowerAction, PowerError};
-use afkit_process::{KillMode, KillTarget};
+use afkit_process::{KillMode, KillReport, KillTarget};
 use afkit_scheduler::{SchedulerEvent, Trigger};
+use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
@@ -78,6 +81,7 @@ pub fn process_arm(
     mode: KillMode,
     tree: bool,
     label: String,
+    stop_clicker: bool,
 ) -> Result<Task, AppError> {
     validate_kill_target(&target)?;
     trigger.validate()?;
@@ -89,6 +93,7 @@ pub fn process_arm(
             mode,
             tree,
             label,
+            stop_clicker,
         },
     )?;
     log::info!(
@@ -178,8 +183,12 @@ pub fn on_scheduler_event(app: &AppHandle, event: SchedulerEvent<ScheduledAction
             match task.action.clone() {
                 ScheduledAction::Power { action, force } => fire_power(app, task, action, force),
                 ScheduledAction::Kill {
-                    target, mode, tree, ..
-                } => fire_kill(app, task, target, mode, tree),
+                    target,
+                    mode,
+                    tree,
+                    stop_clicker,
+                    ..
+                } => fire_kill(app, task, target, mode, tree, stop_clicker),
             }
         }
         SchedulerEvent::Missed(task) => {
@@ -289,20 +298,121 @@ fn report_power_failure(app: &AppHandle, state: &AppState, task: &Task, error: &
     );
 }
 
-/// Performs a fired process task on an `afkit-kill` thread, then emits `process:killed`.
-fn fire_kill(app: &AppHandle, task: Task, target: KillTarget, mode: KillMode, tree: bool) {
+/// Counts the process kills that stop the clicker and are still running. While one runs (a graceful
+/// close waits up to its timeout) the clicker must not start again, from the UI, the hotkey or the
+/// tray, so no click lands on the closing program.
+#[derive(Debug, Default)]
+pub struct ClickerHolds(AtomicUsize);
+
+impl ClickerHolds {
+    /// Starts a hold; clicker starts are refused until the returned guard is dropped.
+    pub fn hold(&self) -> ClickerHold<'_> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        ClickerHold(self)
+    }
+
+    /// Whether any hold is active.
+    pub fn is_held(&self) -> bool {
+        self.0.load(Ordering::SeqCst) > 0
+    }
+}
+
+/// An active [`ClickerHolds`] hold; dropping it releases it.
+#[derive(Debug)]
+pub struct ClickerHold<'a>(&'a ClickerHolds);
+
+impl Drop for ClickerHold<'_> {
+    fn drop(&mut self) {
+        self.0.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Stops the clicker for a process kill that asked for it («Остановить кликер») and holds it stopped
+/// until the returned guard is dropped (after the kill). Called before the processes are ended, so no
+/// click lands on the closing program (a "Save changes?" prompt during a graceful close) or on whatever
+/// is left under the cursor once it is gone. The hold is taken under `clicker_control` before the stop,
+/// so a hotkey toggle waiting for the lock sees it and does not start the clicker again.
+///
+/// Returns whether a running clicker was stopped. When the engine does not confirm the stop the kill
+/// still goes ahead (ending the process is what the user scheduled) and `false` is returned, so no
+/// notice claims the clicker stopped.
+pub fn stop_clicker_for_kill(state: &AppState) -> (bool, ClickerHold<'_>) {
+    let _control = state.clicker_control.lock();
+    let hold = state.clicker_holds.hold();
+    if !state.clicker.is_active() {
+        return (false, hold);
+    }
+    match state.clicker.try_stop() {
+        Ok(()) => {
+            log::info!("clicker stopped together with a process kill");
+            (true, hold)
+        }
+        Err(error) => {
+            log::error!("the clicker did not confirm the stop before a process kill ({error}); ending the process anyway");
+            (false, hold)
+        }
+    }
+}
+
+/// Starts (or restarts) the clicker with `config`, unless a process kill holds it stopped. Call with
+/// `clicker_control` held.
+pub fn start_clicker(state: &AppState, config: ClickerConfig) -> Result<(), AppError> {
+    if state.clicker_holds.is_held() {
+        return Err(AppError::ProcessEnding);
+    }
+    Ok(state.clicker.start(config)?)
+}
+
+/// Stops the clicker when active, otherwise starts it with `config` (see [`start_clicker`]). Returns
+/// whether it is active afterwards. Call with `clicker_control` held.
+pub fn toggle_clicker(state: &AppState, config: &ClickerConfig) -> Result<bool, AppError> {
+    if state.clicker.is_active() {
+        state.clicker.stop();
+        return Ok(false);
+    }
+    start_clicker(state, config.clone()).map(|()| true)
+}
+
+/// Result of `process_kill`: what was ended, and whether a running clicker was stopped first.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KillOutcome {
+    /// What was ended and what was not.
+    pub report: KillReport,
+    /// The kill asked to stop the clicker and a running clicker was stopped.
+    pub clicker_stopped: bool,
+}
+
+/// Performs a fired process task on an `afkit-kill` thread (stopping the clicker first when the task
+/// asks for it), then emits `process:killed`.
+fn fire_kill(
+    app: &AppHandle,
+    task: Task,
+    target: KillTarget,
+    mode: KillMode,
+    tree: bool,
+    stop_clicker: bool,
+) {
     let app = app.clone();
     let spawned = thread::Builder::new()
         .name("afkit-kill".into())
         .spawn(move || {
-            let own_pid = app.state::<AppState>().own_pid;
-            let report = afkit_process::kill(&target, &mode, tree, own_pid);
+            let state = app.state::<AppState>();
+            let (clicker_stopped, hold) = if stop_clicker {
+                let (stopped, hold) = stop_clicker_for_kill(&state);
+                (stopped, Some(hold))
+            } else {
+                (false, None)
+            };
+            let report = afkit_process::kill(&target, &mode, tree, state.own_pid);
+            drop(hold);
             events::emit(
                 &app,
                 events::PROCESS_KILLED,
                 ProcessKilled {
                     task: Some(task),
                     report,
+                    clicker_stopped,
                 },
             );
         });
@@ -314,6 +424,34 @@ fn fire_kill(app: &AppHandle, task: Task, target: KillTarget, mode: KillMode, tr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clicker_holds_last_until_every_overlapping_kill_ends() {
+        let holds = ClickerHolds::default();
+        assert!(!holds.is_held());
+        let first = holds.hold();
+        let second = holds.hold(); // two kills that stop the clicker overlap
+        drop(first);
+        assert!(holds.is_held(), "the second kill still runs");
+        drop(second);
+        assert!(!holds.is_held());
+    }
+
+    #[test]
+    fn kill_outcome_json() {
+        let value = serde_json::to_value(KillOutcome {
+            report: KillReport {
+                ended: vec![7],
+                failed: Vec::new(),
+            },
+            clicker_stopped: true,
+        })
+        .unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({ "report": { "ended": [7], "failed": [] }, "clickerStopped": true })
+        );
+    }
 
     #[test]
     fn pid_targets_are_pinned_to_the_running_process() {

@@ -220,6 +220,7 @@ kbd { display: inline-grid; place-items: center; min-width: 24px; height: 20px; 
 .srow-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srow-sep { color: var(--ink-2); white-space: nowrap; }
 .srow .tb { margin-left: auto; }
+.srow-ck { display: inline-flex; flex: none; color: var(--ink-2); }
 .srow.is-paused .srow-t { color: var(--ink-2); }
 .actp { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 12px 16px 16px; border-radius: var(--r-panel) var(--r-panel) 0 0; background: var(--surface); box-shadow: var(--shadow-pop); transform: translateY(calc(100% + 24px)); visibility: hidden; transition: transform var(--t3) var(--e), visibility 0s linear var(--t3); }
 .actp.is-open { transform: none; visibility: visible; transition: transform var(--t3) var(--e), visibility 0s; }

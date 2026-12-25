@@ -13,7 +13,7 @@ import type {
   HotkeyResult,
   KeepAwakeMode,
   KillMode,
-  KillReport,
+  KillOutcome,
   KillTarget,
   Language,
   Point,
@@ -106,7 +106,8 @@ export function powerAbortHandoff(): Promise<void> {
 
 /**
  * Arms a process timer; several may be active. A `pid` target is pinned to the process's start time; rejects
- * with `invalidInput` when that process is no longer running (or `createdMs` no longer matches).
+ * with `invalidInput` when that process is no longer running (or `createdMs` no longer matches). With
+ * `stopClicker` the clicker is stopped when the timer fires, before the processes are ended.
  */
 export function processArm(
   trigger: Trigger,
@@ -114,8 +115,9 @@ export function processArm(
   mode: KillMode,
   tree: boolean,
   label: string,
+  stopClicker: boolean,
 ): Promise<KillTask> {
-  return call('process_arm', { trigger, target, mode, tree, label });
+  return call('process_arm', { trigger, target, mode, tree, label, stopClicker });
 }
 
 export function taskPause(id: TaskId): Promise<Task> {
@@ -157,10 +159,11 @@ export function processIcon(path: string): Promise<string | null> {
 
 /**
  * Ends processes now; graceful mode resolves after its timeout at the latest. Pass `createdMs` with a `pid`
- * target so a reused PID is never ended.
+ * target so a reused PID is never ended. With `stopClicker` a running clicker is stopped first, and the clicker
+ * cannot start (`processEnding`) until the kill is done.
  */
-export function processKill(target: KillTarget, mode: KillMode, tree: boolean): Promise<KillReport> {
-  return call('process_kill', { target, mode, tree });
+export function processKill(target: KillTarget, mode: KillMode, tree: boolean, stopClicker: boolean): Promise<KillOutcome> {
+  return call('process_kill', { target, mode, tree, stopClicker });
 }
 
 // ----- hotkeys and app -----

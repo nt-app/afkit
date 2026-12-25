@@ -111,9 +111,9 @@ pub enum StopCondition {
     /// Runs until stopped.
     #[default]
     Never,
-    /// Finishes after `ms` of running time (countdown and pauses do not count).
+    /// Finishes `ms` after the run started, that is after its countdown; pauses do not stop the clock.
     AfterMs {
-        /// Running time in milliseconds, `1 ..= 604_800_000` (7 days).
+        /// Milliseconds from the start, `1 ..= 604_800_000` (7 days).
         ms: u64,
     },
     /// Finishes after `clicks` clicks were actually sent (skipped clicks do not count).
@@ -306,7 +306,8 @@ pub struct ClickerStatus {
     pub state: ClickerState,
     /// Clicks actually sent in the current (or last) run; a double click counts once.
     pub clicks: u64,
-    /// Running time of the current (or last) run; countdown and pauses do not count.
+    /// Time since the current (or last) run started, that is since its countdown ended; pauses
+    /// count too.
     pub elapsed_ms: u64,
     /// Clicks per second measured over the last ~2 s; 0 when idle.
     pub cps: f64,

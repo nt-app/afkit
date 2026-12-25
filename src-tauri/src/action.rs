@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// JSON: `{ "kind": "power", "action": "shutdown", "force": false }` or
 /// `{ "kind": "kill", "target": { "kind": "name", "name": "chrome.exe" }, "mode": { "kind": "force" },
-/// "tree": false, "label": "chrome.exe" }`.
+/// "tree": false, "label": "chrome.exe", "stopClicker": true }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -34,6 +34,10 @@ pub enum ScheduledAction {
         tree: bool,
         /// Text the UI shows for the target, e.g. "chrome.exe".
         label: String,
+        /// Stop the clicker too, before the processes are ended. Absent in older payloads, where it
+        /// means `false`.
+        #[serde(default)]
+        stop_clicker: bool,
     },
 }
 
@@ -88,6 +92,7 @@ mod tests {
             mode: KillMode::Graceful { timeout_ms: 5_000 },
             tree: true,
             label: "notepad.exe".into(),
+            stop_clicker: true,
         };
         let value = serde_json::to_value(&action).unwrap();
         assert_eq!(
@@ -97,13 +102,34 @@ mod tests {
                 "target": { "kind": "pid", "pid": 42, "createdMs": 1_795_046_400_123_u64 },
                 "mode": { "kind": "graceful", "timeoutMs": 5000 },
                 "tree": true,
-                "label": "notepad.exe"
+                "label": "notepad.exe",
+                "stopClicker": true
             })
         );
         assert_eq!(
             serde_json::from_value::<ScheduledAction>(value).unwrap(),
             action
         );
+    }
+
+    #[test]
+    fn kill_action_without_stop_clicker_keeps_the_clicker() {
+        // Tasks carried over by an older AFKit (relaunch as administrator) have no "stopClicker".
+        let action: ScheduledAction = serde_json::from_value(json!({
+            "kind": "kill",
+            "target": { "kind": "name", "name": "game.exe" },
+            "mode": { "kind": "force" },
+            "tree": false,
+            "label": "game.exe"
+        }))
+        .unwrap();
+        assert!(matches!(
+            action,
+            ScheduledAction::Kill {
+                stop_clicker: false,
+                ..
+            }
+        ));
     }
 
     #[test]

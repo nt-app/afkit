@@ -313,6 +313,7 @@ mod tests {
                 mode: afkit_process::KillMode::Force,
                 tree: true,
                 label: "game.exe".into(),
+                stop_clicker: false,
             },
             trigger: Trigger::After { ms: 3_600_000 },
             state,

@@ -20,8 +20,10 @@ export function validateConfig(config: ClickerConfig): void {
 interface Run {
   config: ClickerConfig;
   countdownEnd: number;
-  runningSince: number | null;
-  elapsedAcc: number;
+  /** When clicking started (the end of the countdown); the clock runs from here through pauses. */
+  startedAt: number | null;
+  /** The latest watched user input, kept through the countdown as the engine does. */
+  lastInput: { at: number; reason: 'userMoving' | 'userTyping' } | null;
   nextAt: number;
   clicks: number;
   hist: number[];
@@ -64,8 +66,8 @@ export function start(config?: ClickerConfig | null): void {
   run = {
     config: cfg,
     countdownEnd: now + cfg.startDelayMs,
-    runningSince: cfg.startDelayMs > 0 ? null : now,
-    elapsedAcc: 0,
+    startedAt: cfg.startDelayMs > 0 ? null : now,
+    lastInput: null,
     nextAt: now,
     clicks: 0,
     hist: [],
@@ -109,13 +111,13 @@ function finish(reason: ClickerStatus['lastStop'], announce: boolean): void {
     return;
   }
   const now = performance.now();
-  if (run.runningSince !== null) {
-    run.elapsedAcc += now - run.runningSince;
-  }
+  const stop = run.config.stop;
+  const elapsed = elapsedOf(run, now);
   status = {
     ...status,
     state: { state: 'idle' },
-    elapsedMs: Math.round(run.elapsedAcc),
+    elapsedMs: Math.round(stop.kind === 'afterMs' ? Math.min(elapsed, stop.ms) : elapsed),
+    remainingMs: stop.kind === 'afterMs' ? Math.max(0, stop.ms - elapsed) : status.remainingMs,
     cps: 0,
     lastStop: reason,
   };
@@ -123,6 +125,11 @@ function finish(reason: ClickerStatus['lastStop'], announce: boolean): void {
   if (announce) {
     publish();
   }
+}
+
+/** Time since clicking started, pauses included (0 during the countdown). */
+function elapsedOf(r: Run, now: number): number {
+  return r.startedAt === null ? 0 : now - r.startedAt;
 }
 
 function step(): void {
@@ -139,16 +146,34 @@ function step(): void {
       publish();
       return;
     }
-    run.runningSince = now;
+    run.startedAt = now;
     run.nextAt = now;
-    status.state = { state: 'running' };
-  }
-  if (state.state === 'paused') {
-    if (now < run.resumeAt) {
+    const input = run.lastInput;
+    if (input && now - input.at < cfg.resumeAfterMs) {
+      // The user moved or typed during the countdown: start paused, like the engine.
+      status.state = { state: 'paused', reason: input.reason };
+      run.resumeAt = input.at + cfg.resumeAfterMs;
       publish();
       return;
     }
-    run.runningSince = now;
+    status.state = { state: 'running' };
+  }
+  // The time limit counts from the start and keeps going through pauses, as in the app.
+  if (cfg.stop.kind === 'afterMs') {
+    const elapsed = elapsedOf(run, now);
+    status.elapsedMs = Math.round(elapsed);
+    status.remainingMs = Math.max(0, cfg.stop.ms - elapsed);
+    if (elapsed >= cfg.stop.ms) {
+      finish({ kind: 'finished' }, true);
+      return;
+    }
+  }
+  if (state.state === 'paused') {
+    if (now < run.resumeAt) {
+      status.elapsedMs = Math.round(elapsedOf(run, now));
+      publish();
+      return;
+    }
     run.nextAt = now;
     run.hist = [];
     status.state = { state: 'running' };
@@ -167,7 +192,7 @@ function step(): void {
   if (run.hist.length > 4000) {
     run.hist.splice(0, run.hist.length - 2000);
   }
-  const elapsed = run.elapsedAcc + (run.runningSince !== null ? now - run.runningSince : 0);
+  const elapsed = elapsedOf(run, now);
   const from = now - 2000;
   const recent = run.hist.filter((t) => t > from);
   const span = recent.length > 1 ? (recent[recent.length - 1] ?? 0) - (recent[0] ?? 0) : 0;
@@ -207,11 +232,8 @@ function onUserInput(reason: 'userMoving' | 'userTyping'): void {
     return;
   }
   const now = performance.now();
+  run.lastInput = { at: now, reason };
   if (status.state.state === 'running') {
-    if (run.runningSince !== null) {
-      run.elapsedAcc += now - run.runningSince;
-    }
-    run.runningSince = null;
     status.state = { state: 'paused', reason };
     status.cps = 0;
     publish();

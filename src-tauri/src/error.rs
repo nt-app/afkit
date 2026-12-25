@@ -31,6 +31,10 @@ pub enum AppError {
     /// A window, thread or runtime failure inside the app (kind `internal`).
     #[error("{0}")]
     Internal(String),
+    /// The clicker cannot start while a process kill that stops it is still running (kind
+    /// `processEnding`), so no click lands on the closing program.
+    #[error("a process is being ended together with the clicker; start the clicker once it is done")]
+    ProcessEnding,
 }
 
 impl AppError {
@@ -43,6 +47,7 @@ impl AppError {
             Self::Scheduler(error) => error.kind(),
             Self::InvalidInput(_) => "invalidInput",
             Self::Internal(_) => "internal",
+            Self::ProcessEnding => "processEnding",
         }
     }
 }
@@ -83,6 +88,7 @@ mod tests {
             ),
             (AppError::InvalidInput("empty".into()), "invalidInput"),
             (AppError::Internal("x".into()), "internal"),
+            (AppError::ProcessEnding, "processEnding"),
         ];
         for (error, kind) in cases {
             let value = serde_json::to_value(&error).unwrap();

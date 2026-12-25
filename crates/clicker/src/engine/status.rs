@@ -28,8 +28,10 @@ pub(crate) struct Stats {
     active: bool,
     phase: Phase,
     clicks: u64,
-    elapsed_before: Duration,
-    running_since: Option<Instant>,
+    /// When the run started: the end of its countdown (the first running or paused phase).
+    started_at: Option<Instant>,
+    /// When the run ended; the elapsed time stays frozen after it.
+    stopped_at: Option<Instant>,
     stop: StopCondition,
     meter: RateMeter,
     last_stop: Option<StopReason>,
@@ -41,8 +43,8 @@ impl Default for Stats {
             active: false,
             phase: Phase::Idle,
             clicks: 0,
-            elapsed_before: Duration::ZERO,
-            running_since: None,
+            started_at: None,
+            stopped_at: None,
             stop: StopCondition::Never,
             meter: RateMeter::default(),
             last_stop: None,
@@ -56,24 +58,19 @@ impl Stats {
         self.active = true;
         self.phase = Phase::Idle;
         self.clicks = 0;
-        self.elapsed_before = Duration::ZERO;
-        self.running_since = None;
+        self.started_at = None;
+        self.stopped_at = None;
         self.stop = stop;
         self.meter.clear();
         self.last_stop = None;
         self.set_phase(phase, now);
     }
 
-    /// Changes the phase; running time accumulates only while [`Phase::Running`].
+    /// Changes the phase. The run's clock starts when its countdown ends (the first running or paused
+    /// phase) and keeps going through every pause.
     pub(crate) fn set_phase(&mut self, phase: Phase, now: Instant) {
-        let running = phase == Phase::Running;
-        match (self.running_since, running) {
-            (Some(since), false) => {
-                self.elapsed_before += now.saturating_duration_since(since);
-                self.running_since = None;
-            }
-            (None, true) => self.running_since = Some(now),
-            _ => {}
+        if self.active && self.started_at.is_none() && matches!(phase, Phase::Running | Phase::Paused(_)) {
+            self.started_at = Some(now);
         }
         self.phase = phase;
     }
@@ -84,6 +81,9 @@ impl Stats {
     }
 
     pub(crate) fn finish(&mut self, reason: StopReason, now: Instant) {
+        if self.started_at.is_some() && self.stopped_at.is_none() {
+            self.stopped_at = Some(now);
+        }
         self.set_phase(Phase::Idle, now);
         self.active = false;
         self.last_stop = Some(reason);
@@ -97,9 +97,10 @@ impl Stats {
         self.clicks
     }
 
-    /// Running time so far.
+    /// Time since the run started (the end of its countdown), pauses included; frozen once it ended.
     pub(crate) fn elapsed(&self, now: Instant) -> Duration {
-        self.elapsed_before + self.running_since.map_or(Duration::ZERO, |since| now.saturating_duration_since(since))
+        self.started_at
+            .map_or(Duration::ZERO, |start| self.stopped_at.unwrap_or(now).saturating_duration_since(start))
     }
 
     pub(crate) fn snapshot(&self, now: Instant) -> ClickerStatus {
@@ -257,7 +258,7 @@ mod tests {
     const MS: Duration = Duration::from_millis(1);
 
     #[test]
-    fn running_time_excludes_countdown_and_pauses() {
+    fn elapsed_time_starts_after_the_countdown_and_runs_through_pauses() {
         let t0 = Instant::now();
         let mut stats = Stats::default();
         stats.begin(StopCondition::AfterMs { ms: 1_000 }, Phase::Countdown { until: t0 + 300 * MS }, t0);
@@ -266,15 +267,15 @@ mod tests {
         assert_eq!((s.elapsed_ms, s.remaining_ms, s.remaining_clicks), (0, Some(1_000), None));
         stats.set_phase(Phase::Running, t0 + 300 * MS);
         stats.set_phase(Phase::Paused(PauseReason::UserMoving), t0 + 500 * MS);
-        assert_eq!(stats.elapsed(t0 + 900 * MS), 200 * MS);
+        assert_eq!(stats.elapsed(t0 + 900 * MS), 600 * MS, "a pause does not stop the clock");
         stats.set_phase(Phase::Running, t0 + 900 * MS);
         let s = stats.snapshot(t0 + 1_000 * MS);
         assert_eq!(s.state, ClickerState::Running);
-        assert_eq!((s.elapsed_ms, s.remaining_ms), (300, Some(700)));
+        assert_eq!((s.elapsed_ms, s.remaining_ms), (700, Some(300)));
         stats.finish(StopReason::Stopped, t0 + 1_100 * MS);
         let s = stats.snapshot(t0 + 5_000 * MS);
         assert_eq!(s.state, ClickerState::Idle);
-        assert_eq!(s.elapsed_ms, 400, "time stops counting when the run ends");
+        assert_eq!(s.elapsed_ms, 800, "time stops counting when the run ends");
         assert_eq!(s.last_stop, Some(StopReason::Stopped));
         assert_eq!(s.cps, 0.0);
         assert!(!stats.is_active());

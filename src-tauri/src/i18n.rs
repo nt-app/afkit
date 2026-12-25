@@ -345,6 +345,7 @@ mod tests {
             mode: KillMode::Force,
             tree: false,
             label: "chrome.exe".into(),
+            stop_clicker: false,
         };
         let kill = task(kill, TaskState::Armed, Some(90_000), 0);
         assert_eq!(task_line(Lang::En, &kill, 0), "End chrome.exe in 01:30");

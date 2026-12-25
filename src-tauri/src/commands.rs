@@ -9,7 +9,7 @@ use std::thread;
 
 use afkit_clicker::{ClickerConfig, ClickerStatus, Point};
 use afkit_power::{PowerAction, PowerCapabilities};
-use afkit_process::{KillMode, KillReport, KillTarget, ProcessSnapshot, WindowOwner};
+use afkit_process::{KillMode, KillTarget, ProcessSnapshot, WindowOwner};
 use afkit_scheduler::{TaskId, Trigger};
 use base64::Engine as _;
 use serde::Serialize;
@@ -46,7 +46,7 @@ where
 pub async fn clicker_start(app: AppHandle, config: ClickerConfig) -> Result<(), AppError> {
     blocking(app, move |_, state| {
         let _control = state.clicker_control.lock();
-        state.clicker.start(config.clone())?;
+        tasks::start_clicker(state, config.clone())?;
         state.settings.lock().clicker_config = Some(config);
         Ok(())
     })
@@ -82,7 +82,7 @@ pub async fn clicker_toggle(
             }
             None => state.clicker_config(),
         };
-        Ok(state.clicker.toggle(&config)?)
+        tasks::toggle_clicker(state, &config)
     })
     .await
 }
@@ -115,7 +115,7 @@ pub fn toggle_clicker_in_background(app: &AppHandle, min_start_delay_ms: u64) {
             let _control = state.clicker_control.lock();
             let mut config = state.clicker_config();
             config.start_delay_ms = config.start_delay_ms.max(min_start_delay_ms);
-            match state.clicker.toggle(&config) {
+            match tasks::toggle_clicker(&state, &config) {
                 Ok(active) => log::info!("clicker toggled: active = {active}"),
                 Err(error) => log::warn!("clicker toggle failed: {error}"),
             }
@@ -179,7 +179,8 @@ pub async fn power_abort_handoff(app: AppHandle) -> Result<(), AppError> {
     blocking(app, |_, _| Ok(afkit_power::abort_windows_shutdown()?)).await
 }
 
-/// Arms a process timer.
+/// Arms a process timer. With `stop_clicker` the clicker is stopped when the timer fires, before the
+/// processes are ended.
 #[tauri::command]
 pub fn process_arm(
     state: State<'_, AppState>,
@@ -188,8 +189,9 @@ pub fn process_arm(
     mode: KillMode,
     tree: bool,
     label: String,
+    stop_clicker: bool,
 ) -> Result<Task, AppError> {
-    tasks::process_arm(&state, trigger, target, mode, tree, label)
+    tasks::process_arm(&state, trigger, target, mode, tree, label, stop_clicker)
 }
 
 /// Pauses a task.
@@ -271,17 +273,29 @@ pub async fn process_icon(app: AppHandle, path: String) -> Result<Option<String>
 }
 
 /// Ends processes now. A PID target with `createdMs` ends nothing when the PID now belongs to another
-/// process (reported as `notFound`).
+/// process (reported as `notFound`). With `stop_clicker` a running clicker is stopped first.
 #[tauri::command]
 pub async fn process_kill(
     app: AppHandle,
     target: KillTarget,
     mode: KillMode,
     tree: bool,
-) -> Result<KillReport, AppError> {
+    stop_clicker: bool,
+) -> Result<tasks::KillOutcome, AppError> {
     blocking(app, move |_, state| {
         tasks::validate_kill_target(&target)?;
-        Ok(afkit_process::kill(&target, &mode, tree, state.own_pid))
+        let (clicker_stopped, hold) = if stop_clicker {
+            let (stopped, hold) = tasks::stop_clicker_for_kill(state);
+            (stopped, Some(hold))
+        } else {
+            (false, None)
+        };
+        let report = afkit_process::kill(&target, &mode, tree, state.own_pid);
+        drop(hold);
+        Ok(tasks::KillOutcome {
+            report,
+            clicker_stopped,
+        })
     })
     .await
 }

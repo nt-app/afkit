@@ -91,11 +91,11 @@ export interface ClickerStatus {
   state: ClickerState;
   /** Clicks sent in the current (or last) run; a double click counts once. */
   clicks: number;
-  /** Running time of the current (or last) run; countdown and pauses do not count. */
+  /** Time since the current (or last) run started (the end of its countdown); pauses count too. */
   elapsedMs: number;
   /** Clicks per second over the last ~2 s; 0 when idle. */
   cps: number;
-  /** Running time left for `afterMs`. */
+  /** Time left for `afterMs`, counted from the start through pauses. */
   remainingMs: number | null;
   /** Clicks left for `afterClicks`. */
   remainingClicks: number | null;
@@ -213,6 +213,8 @@ export type KillTaskAction = {
   tree: boolean;
   /** Text the UI shows for the target. */
   label: string;
+  /** Stop the clicker too, before the processes are ended. */
+  stopClicker: boolean;
 };
 
 export type ScheduledAction = PowerTaskAction | KillTaskAction;
@@ -306,10 +308,19 @@ export interface TaskFailed {
   message: string;
 }
 
+/** Result of `process_kill`. */
+export interface KillOutcome {
+  report: KillReport;
+  /** The kill asked to stop the clicker and a running clicker was stopped (before the kill). */
+  clickerStopped: boolean;
+}
+
 export interface ProcessKilled {
   /** `null` for the kill-foreground hotkey. */
   task: Task | null;
   report: KillReport;
+  /** The task asked to stop the clicker too and a running clicker was stopped (before the kill). */
+  clickerStopped: boolean;
 }
 
 export interface LoupeFrame {

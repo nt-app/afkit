@@ -295,9 +295,15 @@ impl Clicker {
     /// Stops the active run (button released, cursor restored) and returns once the engine is
     /// idle. No-op when idle.
     pub fn stop(&self) {
-        if let Err(err) = self.request(|ack| Command::Stop { ack }) {
+        if let Err(err) = self.try_stop() {
             log::warn!("stop: {err}");
         }
+    }
+
+    /// Like [`stop`](Self::stop), but reports [`ClickerError::EngineUnavailable`] when the engine
+    /// did not confirm the stop in time (so the caller cannot rely on the button being released).
+    pub fn try_stop(&self) -> Result<(), ClickerError> {
+        self.request(|ack| Command::Stop { ack })
     }
 
     /// Stops when active, otherwise starts with `config`. Returns whether a run is active after
@@ -566,6 +572,13 @@ impl Engine {
             let now = rt.now();
             // Phase transitions first, so a periodic status never reports a state that ends now.
             let moves = run.moves_now();
+            // The time limit counts from the start (the end of the countdown); pauses do not stop it.
+            if !matches!(run.phase, RunPhase::Countdown { .. })
+                && run.time_limit.is_some_and(|limit| self.inner.stats.lock().elapsed(now) >= limit)
+            {
+                self.finish(&mut run, StopReason::Finished);
+                return RunExit::Idle;
+            }
             match run.phase {
                 RunPhase::Countdown { until } if now >= until => {
                     self.enter_clicking(&mut run, now);
@@ -584,10 +597,6 @@ impl Engine {
                     }
                 }
                 RunPhase::Clicking { .. } => {
-                    if run.time_limit.is_some_and(|limit| self.inner.stats.lock().elapsed(now) >= limit) {
-                        self.finish(&mut run, StopReason::Finished);
-                        return RunExit::Idle;
-                    }
                     if run.moved_recently(moves, now) {
                         self.enter_user_pause(&mut run, now);
                         continue;
@@ -796,21 +805,31 @@ impl Engine {
             || matches!((run.moves_now(), moves_seq), (Some(now), Some(seq)) if now.seq != seq)
     }
 
-    /// Precisely waits `duration` inside a click. Returns `false` when interrupted.
+    /// Precisely waits `duration` inside a click. Returns `false` when interrupted, including when
+    /// the run's time limit is reached: the hold is cut short (the caller releases the button) and a
+    /// double click sends no second press after the limit.
     fn pause(&self, run: &RunState, duration: Duration, moves_seq: Option<u64>) -> bool {
         if duration.is_zero() {
             return true;
         }
         let rt = &self.inner.rt;
-        let until = rt.now() + duration;
+        let start = rt.now();
+        let until = start + duration;
+        let limit_at = run
+            .time_limit
+            .map(|limit| start + limit.saturating_sub(self.inner.stats.lock().elapsed(start)));
         loop {
             if self.interrupted(run, moves_seq) {
                 return false;
             }
-            if rt.now() >= until {
+            let now = rt.now();
+            if limit_at.is_some_and(|at| now >= at) {
+                return false;
+            }
+            if now >= until {
                 return true;
             }
-            rt.wait(Some(until), true);
+            rt.wait(Some(limit_at.map_or(until, |at| at.min(until))), true);
         }
     }
 
@@ -821,13 +840,13 @@ impl Engine {
         match run.phase {
             RunPhase::Countdown { until } => coarse = earliest(coarse, until),
             RunPhase::UserPause { .. } => coarse = earliest(coarse, run.resume_at(now)),
-            RunPhase::Clicking { covered } => {
-                precise = Some(run.next_click_at);
-                if let (None, Some(limit)) = (covered, run.time_limit) {
-                    let elapsed = self.inner.stats.lock().elapsed(now);
-                    coarse = earliest(coarse, now + limit.saturating_sub(elapsed));
-                }
-            }
+            RunPhase::Clicking { .. } => precise = Some(run.next_click_at),
+        }
+        // The time limit runs on during pauses and skipped clicks, so it can end the run in any phase
+        // after the countdown.
+        if let (false, Some(limit)) = (matches!(run.phase, RunPhase::Countdown { .. }), run.time_limit) {
+            let elapsed = self.inner.stats.lock().elapsed(now);
+            coarse = earliest(coarse, now + limit.saturating_sub(elapsed));
         }
         match (precise, coarse) {
             (Some(click), Some(other)) if other + PRECISE_GUARD < click => (other, false),

@@ -2,6 +2,7 @@
 
 import type { KillTaskAction, ScheduledAction, Task, TaskId, Trigger } from '../types';
 import { emit, fail } from './bus';
+import * as clicker from './clicker';
 import { kill } from './processes';
 
 const WARNINGS = [300_000, 60_000, 30_000];
@@ -184,7 +185,9 @@ function tick(): void {
       if (e.task.action.kind === 'kill') {
         const action: KillTaskAction = e.task.action;
         const task = structuredClone(e.task);
-        void kill(action.target, action.mode, action.tree).then((report) => emit('process:killed', { task, report }));
+        const clickerStopped = action.stopClicker && clicker.isActive();
+        if (clickerStopped) clicker.stop();
+        void kill(action.target, action.mode, action.tree).then((report) => emit('process:killed', { task, report, clickerStopped }));
       } else {
         console.info('[mock] a real AFKit would now perform', e.task.action);
       }
